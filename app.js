@@ -11,6 +11,8 @@ const clamp = (n, low, high) => Math.max(low, Math.min(high,n));
 
 // Paths use a common 24 × 24 viewBox. User text is always inserted as text.
 const paths = {
+  user:'M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM4 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2',
+  edit:'m15 5 4 4m-16 12 5-1 13-13q1-1 0-2l-2-2q-1-1-2 0L4 16z',
   scan:'M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m13-5v3a2 2 0 0 1-2 2h-3M2 12h20',
   box:'m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10M7.5 4.5l9 5',
   help:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M9 9a3.1 3.1 0 1 1 5.2 2.3C13 12.3 12 12.5 12 14m0 3h.01',
@@ -34,6 +36,12 @@ const paths = {
   plant:'M7 15h10l-1.5 6h-7zM12 15v-4M12 12C5 12 4 9 4 5q8 0 8 7Zm0-2q0-7 8-8 0 8-8 8Z',
   stop:'M6 5h12q1 0 1 1v12q0 1-1 1H6q-1 0-1-1V6q0-1 1-1Z',
   pause:'M8 5v14M16 5v14', back:'M20 12H4m6-6-6 6 6 6',
+  book:'M5 18V5a2 2 0 0 1 2-2h12v18H7a2 2 0 0 1 0-4h12M9 3v14',
+  cup:'M3 5h14v8a6 6 0 0 1-6 6H9a6 6 0 0 1-6-6zM17 7h2a3 3 0 0 1 0 6h-2M3 21h15',
+  clock:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 6v6l4 2',
+  mouse:'M5 9a7 7 0 1 1 14 0v6a7 7 0 1 1-14 0zM12 6v4',
+  bowl:'M2 9h20c0 5-4 10-10 10S2 14 2 9ZM9 20h6',
+  backpack:'M9 5a3 3 0 1 1 6 0M5 11a7 7 0 1 1 14 0v8q0 2-2 2H7q-2 0-2-2zM8 21v-7h8v7M10 9h4',
   tv:'M2 4h20v14H2zM8 21h8',laptop:'M4 16V5h16v11M2 19l2-3h16l2 3z'
 };
 function icon(name) {
@@ -79,13 +87,14 @@ const categories = {
   Appliances:'microwave|oven|toaster|refrigerator|hair drier',
   Kitchen:'sink|bottle|fork|knife|spoon|bowl|cup|wine glass',
   Decor:'vase|clock',
+  'Books & stationery':'book|scissors',Toys:'teddy bear',
   'Personal items':'backpack|suitcase|handbag|tie|umbrella|toothbrush',
   'Sports & hobbies':'sports ball|bicycle|skateboard|skis|tennis racket|surfboard|baseball bat|baseball glove|frisbee|snowboard|kite',
   Other:''
 };
 for (const category of Object.keys(categories)) $('category').add(new Option(category));
-const glyphs = {couch:'sofa',chair:'chair','dining table':'table','potted plant':'plant',tv:'tv',laptop:'laptop'};
-const names = {couch:'Sofa',tv:'TV','cell phone':'Mobile phone'};
+const glyphs = {clock:'clock',mouse:'mouse',book:'book',cup:'cup',bowl:'bowl',backpack:'backpack',couch:'sofa',chair:'chair','dining table':'table','potted plant':'plant',tv:'tv',laptop:'laptop'};
+const names = {'dining table':'Table',couch:'Sofa',tv:'TV','cell phone':'Mobile phone'};
 const photo = $('photo'), sample = $('sample'), video = $('video'), stage = $('stage');
 const canvas = () => document.createElement('canvas');
 const state = {
@@ -98,8 +107,9 @@ function dimensions(src) {
 function copyTo(src, dest, limit) {
   const [w,h] = dimensions(src);
   const scale = Math.min(limit/Math.max(w,h),1);
-  dest.width = Math.max(1,Math.round(w*scale));
-  dest.height = Math.max(1,Math.round(h*scale));
+  const width = Math.max(1,Math.round(w*scale)),height = Math.max(1,Math.round(h*scale));
+  if (dest.width !== width || dest.height !== height) { dest.width = width;dest.height = height; }
+  else dest.getContext('2d').clearRect(0,0,width,height);
   dest.getContext('2d').drawImage(src,0,0,dest.width,dest.height);
   return dest;
 }
@@ -203,8 +213,9 @@ function renderItems() {
       for (const el of [p.tag,p.row]) el.setAttribute('aria-label',label);
     }
     p.small.textContent = item.category + (item.score ? ' · ' + Math.round(item.score*100) + '%' : '');
-    if (!p.thumbAt || (state.mode === 'live' && Date.now()-p.thumbAt > 950)) {
-      p.img.src = crop(source(),item.box,true,item.focus);
+    if (!p.thumbAt || p.thumbBox !== item.box && (state.mode !== 'live' || state.redrawThumbs || Date.now()-p.thumbAt>600)) {
+      p.img.src = crop(source(),item.box,true,item.focus ?? (item.glyph==='table' ? .16 : .5));
+      p.thumbBox = item.box;
       p.thumbAt = Date.now();
     }
     if (list.children[index] !== p.row) list.insertBefore(p.row,list.children[index] || null);
@@ -325,64 +336,111 @@ async function detector() {
   return modelPromise;
 }
 const uid = () => Date.now().toString(36)+'-'+crypto.getRandomValues(new Uint32Array(2)).join('-');
-function overlap(a,b) {
-  const [x,y,w,h] = a,[l,t,r,s] = b;
-  const width = Math.max(0,Math.min(x+w,l+r)-Math.max(x,l));
-  const height = Math.max(0,Math.min(y+h,t+s)-Math.max(y,t));
-  return width*height/(w*h+r*s-width*height);
-}
-function interpret(predictions,w,h) {
+function interpret(predictions) {
   const prev = [...state.items],items = [];
-  for (const p of predictions) {
-    if (p.class === 'person') continue;
-    const [x,y,bw,bh] = p.bbox;
-    const left = clamp(x/w,0,1), top = clamp(y/h,0,1);
-    const box = [left,top,clamp((x+bw)/w,left,1)-left,clamp((y+bh)/h,top,1)-top];
-    if (box[2] < .02 || box[3] < .02) continue;
-    const name = names[p.class] || p.class[0].toUpperCase()+p.class.slice(1);
-    const category = Object.keys(categories).find(k=>categories[k].split('|').includes(p.class)) || 'Other';
-    const match = prev.findIndex(o=>o.name === name && overlap(o.box,box) > .38);
+  for (const {label,score,box} of predictions) {
+    const name = names[label] || label[0].toUpperCase()+label.slice(1);
+    const category = Object.keys(categories).find(k=>categories[k].split('|').includes(label)) || 'Other';
+    // Retain the closest matching label, even if the order of predictions changes.
+    let match = -1,best = .28;
+    prev.forEach((item,i) => {
+      if (item.name !== name) return;
+      const ratio = RoomDetection.iou(item.box,box);
+      if (ratio>best) { best=ratio;match=i; }
+    });
     const earlier = match === -1 ? null : prev.splice(match,1)[0];
     items.push({
-      key:earlier?.key || uid(), name, category, glyph:glyphs[p.class] || 'box', score:p.score, box,
-      source:state.mode === 'live' ? 'camera' : 'photo', order:earlier?.order ?? state.nextId++
+      key:earlier?.key || uid(),name,category,glyph:glyphs[label] || 'box',score,box,
+      source:state.mode === 'photo' ? 'photo' : 'camera',order:earlier?.order ?? state.nextId++
     });
   }
   return items.sort((a,b)=>a.order-b.order);
 }
+function scanStatus(text) {
+  const live = state.mode==='live';
+  const normal = live?'Live camera':state.mode==='photo'?'Your photo':'Paused';
+  const label = text || normal;
+  if ($('sourceBadge').textContent === label) return;
+  $('sourceBadge').replaceChildren(live ? make('span','live-dot') : icon(text?'scan':state.mode==='photo'?'image':'pause'),label);
+  layoutTags();
+}
+const delay = ms => new Promise(resolve=>setTimeout(resolve,ms));
 async function scan(job) {
-  const input = canvas();
-  let back = canvas();
+  const live = state.mode === 'live';
+  const current = () => job === state.job;
+  const moved = RoomDetection.motionSensor();
+  let back = canvas(),checkedAt = 0;
+  const update = (snapshot,predictions,redrawThumbs=true) => {
+    if (live && state.latest !== snapshot) {
+      back = state.latest || canvas();
+      state.latest = snapshot;
+    }
+    state.items = interpret(predictions);
+    state.loading = false;
+    state.redrawThumbs = redrawThumbs;
+    renderItems();
+    state.redrawThumbs = false;
+  };
   try {
+    scanStatus('Starting scan…');
     const model = await detector();
-    while (job === state.job) {
-      const live = state.mode === 'live';
-      if (live && video.readyState < 2) {
-        await new Promise(resolve=>setTimeout(resolve,100));
+    const read = RoomDetection.frameReader(model);
+    while (current()) {
+      if (live && video.readyState < 2) { await delay(100);continue; }
+      const snapshot = live ? copyTo(video,back,1920) : photo;
+      const steady = live && !moved(video,true);
+      const start = performance.now();
+      const candidates = await read(snapshot,0);
+      if (!current()) return;
+      const duration = performance.now()-start;
+
+      // Phones can scan at very different speeds. Avoid six CPU calls in a row
+      // during a pan. Freeze & refine always runs the full scan on a still frame.
+      const slow = live && (tf.getBackend()==='cpu' || duration>230);
+      if (live && (!steady || slow)) {
+        scanStatus(slow ? 'Live · Quick scan' : 'Live · Hold still');
+        update(snapshot,RoomDetection.merge(candidates,true),false);
+        await delay(slow?260:115);
         continue;
       }
-      // Keep the actual high-resolution frame for each set of displayed predictions.
-      // At most one call per active loop is in flight. No queue of stale video.
-      const snapshot = live ? copyTo(video,back,1440) : photo;
-      copyTo(snapshot,input,640);
-      const predictions = await model.detect(input,12,.46);
-      if (job !== state.job) return;
-      if (live) {
-        back = state.latest || canvas();
-        state.latest = snapshot;
+      if (!live) update(snapshot,RoomDetection.merge(candidates,true));
+
+      let interrupted = false;
+      for (let pass=1;pass<RoomDetection.passes;pass++) {
+        if (!current()) return;
+        if (live && (video.readyState<2 || moved(video))) { interrupted=true;break; }
+        if (!live || !checkedAt) scanStatus(live?'Live · Refining…':'Refining '+pass+' of '+(RoomDetection.passes-1));
+        // Yield between views so controls remain responsive during CPU inference.
+        await delay(0);
+        if (!current()) return;
+        candidates.push(...await read(snapshot,pass));
       }
-      state.items = interpret(predictions,input.width,input.height);
-      state.loading = false;
-      renderItems();
+      if (!current()) return;
+      if (interrupted || (live && (video.readyState<2 || moved(video)))) {
+        scanStatus('Live · Hold still');
+        checkedAt = 0;
+        continue;
+      }
+      scanStatus(live?'Live · Refined':'');
+      update(snapshot,RoomDetection.merge(candidates));
       if (!live) return;
-      await new Promise(resolve => setTimeout(resolve,tf.getBackend() === 'cpu' ? 450 : 160));
+
+      // While the camera is still, check motion cheaply rather than repeating
+      // every inference. Cap the hold so small changes are also picked up.
+      checkedAt = performance.now();
+      do {
+        await delay(95);
+        if (!current()) return;
+        if (video.readyState<2 || moved(video)) { checkedAt=0;break; }
+      } while (performance.now()-checkedAt < 1700);
     }
   } catch (error) {
-    if (state.job !== job) return;
+    if (!current()) return;
     console.warn('Detector unavailable',error);
     state.loading = false;
     state.failed = true;
-    message('The detector couldn’t run. Check your connection and reload, or choose Add manually to crop an item.');
+    scanStatus('');
+    message('The detector couldn’t finish. Check your connection and reload, or choose Add manually to crop an item.');
     renderItems();
   }
 }
@@ -416,7 +474,7 @@ function showMode(mode) {
     btn.onclick = handler;
     actions.append(btn);
   }
-  if (live) action('pause','Freeze frame',freeze);
+  if (live) action('scan','Freeze & refine',() => freeze(true));
   else {
     if (paused) action('camera','Resume',startCamera);
     action('back','Sample room',resetSample);
@@ -436,11 +494,12 @@ function resetSample() {
   state.items = sampleItems;
   showMode('sample');
 }
-function freeze() {
+function freeze(refine=false) {
   if (state.mode !== 'live') return;
   if (!state.latest && video.readyState < 2) { resetSample();return; }
-  copyTo(source(),photo,1440);
-  const needsScan = !state.latest && !state.failed;
+  copyTo(refine && video.readyState>=2 ? video : source(),photo,1920);
+  const needsScan = refine || (!state.latest && !state.failed);
+  if (refine) state.items = [];
   cancelSource();
   state.loading = needsScan;
   showMode('paused');
@@ -471,7 +530,7 @@ async function startCamera() {
   let stream;
   try {
     stream = await navigator.mediaDevices.getUserMedia({
-      audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:960}}
+      audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1440}}
     });
     if (state.job !== job) { stopTracks(stream);return; }
     state.stream = stream;
@@ -522,15 +581,32 @@ $('photoInput').onchange = async event => {
     await img.decode();
     if (ticket !== state.job || sequence !== photoSequence || $('scanner').hidden || document.querySelector('dialog[open]')) return;
     cancelSource();
-    copyTo(img,photo,2048);
-    message();
-    state.loading = true;
-    state.items = [];
-    showMode('photo');
-    scan(state.job);
+    scanPhoto(img);
   } catch {
     if (ticket === state.job && sequence === photoSequence) message('This image couldn’t be read. Try a JPEG, PNG or WebP photo.');
   } finally { URL.revokeObjectURL(url); }
+};
+function scanPhoto(img) {
+  copyTo(img,photo,2048);
+  message();
+  state.loading = true;
+  state.items = [];
+  showMode('photo');
+  scan(state.job);
+}
+$('tryScan').onclick = async () => {
+  $('guide').close();
+  if ($('scanner').hidden) { history.pushState(null,'','#scanner');navigate(); }
+  const ticket = state.job,sequence = ++photoSequence;
+  const img = new Image();
+  img.src = 'assets/office.jpg';
+  try {
+    await img.decode();
+    if (ticket!==state.job || sequence!==photoSequence || $('scanner').hidden || document.querySelector('dialog[open]')) return;
+    cancelSource();
+    scanPhoto(img);
+    if (window.innerWidth<741) stage.scrollIntoView({block:'center'});
+  } catch { message('The example photo couldn’t load. Try Upload photo.'); }
 };
 function leaveCamera() {
   if (state.mode === 'live') freeze();
@@ -539,46 +615,125 @@ function leaveCamera() {
 document.addEventListener('visibilitychange',() => { if (document.hidden) leaveCamera(); });
 window.addEventListener('pagehide',leaveCamera);
 
-// Inventory mutations resolve only on transaction completion (including quota checks).
-let database;
-function openStore() {
-  return new Promise((resolve,reject) => {
-    const request = indexedDB.open('roomscan-inventory',1);
-    request.onupgradeneeded = () => request.result.createObjectStore('items',{keyPath:'id'});
-    request.onerror = () => reject(request.error);
-    request.onblocked = () => reject(new Error('Storage blocked'));
-    request.onsuccess = () => {
-      database = request.result;
-      database.onversionchange = () => database.close();
-      resolve();
-    };
-  });
-}
-function transact(operation,arg) {
-  return new Promise((resolve,reject) => {
-    const tx = database.transaction('items',operation === 'getAll' ? 'readonly' : 'readwrite');
-    const store = tx.objectStore('items');
-    const request = operation === 'getAll' ? store.getAll() : store[operation](arg);
-    tx.oncomplete = () => resolve(request.result);
-    tx.onabort = () => reject(tx.error);
-  });
-}
+// Remember one active inventory in this tab. Reads are scoped to that profile.
+let refreshId = 0;
+const connection = inventoryDB.open();
 async function refresh() {
+  const request = ++refreshId;
   try {
-    const records = await transact('getAll');
-    state.records = records.sort((a,b)=>b.created-a.created);
+    await connection;
+    const next = await inventoryDB.read(state.profile?.id);
+    if (request !== refreshId) return;
+    Object.assign(state,next);
     $('storageWarning').hidden = true;
-  } catch {
-    $('storageWarning').textContent = 'Local storage is unavailable. Allow site data and reload to save or view items.';
+  } catch (error) {
+    $('storageWarning').textContent = error?.message?.startsWith('Close older') ? error.message :
+      'Local storage is unavailable. Allow site data and reload to save or view items.';
     $('storageWarning').hidden = false;
+    return;
   }
   $('total').textContent = state.records.length;
   $('total').hidden = !state.records.length;
+  $('profileTab').title = 'Profile · '+state.profile.name;
+  if (state.profiles.length>1) {
+    const mark = avatar(make('span','avatar'),state.profile);
+    $('profileTab').replaceChildren(mark,'Profile');
+  }
   if (!$('inventory').hidden) renderInventory();
-  if (sample.complete && sample.naturalWidth && !$('scanner').hidden) renderItems();
+  if (!$('profile').hidden) renderProfile();
+  if (!$('scanner').hidden && (state.mode !== 'sample' || sample.naturalWidth)) renderItems();
 }
-const ready = openStore().catch(()=>{}).then(refresh);
-window.addEventListener('focus',() => { if (database) refresh(); });
+const ready = refresh();
+window.addEventListener('focus',() => { if (state.profile) refresh(); });
+
+function itemCard(item) {
+  const card = make('button','inventory-card'),img = make('img'),desc = make('span','desc');
+  img.loading = 'lazy';
+  img.src = item.image;
+  img.alt = '';
+  desc.append(make('strong','',item.name),make('small','',[item.category,item.brand].filter(Boolean).join(' · ')));
+  card.append(img,desc);
+  card.onclick = () => openItem(item,false);
+  return card;
+}
+function avatar(el,profile) {
+  el.dataset.tone = profile.tone;
+  el.textContent = profile.name.trim().split(/\s+/).slice(0,2)
+    .map(part=>Array.from(part)[0]).join('').toUpperCase() || '?';
+  el.setAttribute('aria-hidden','true');
+  return el;
+}
+function renderProfile() {
+  if (!state.profile) return;
+  const {profile,profiles,records} = state;
+  avatar($('profileAvatar'),profile);
+  $('currentName').textContent = profile.name;
+  $('profileStats').textContent = records.length + (records.length===1?' saved item':' saved items');
+  $('profileList').replaceChildren(...profiles.map(p=>{
+    const btn = make('button','profile-choice');
+    const active = p.id === profile.id;
+    btn.setAttribute('aria-pressed',active);
+    btn.append(avatar(make('span','avatar'),p),make('span','',p.name));
+    if (active) btn.append(icon('check'));
+    btn.onclick = async () => {
+      if (active) return;
+      try { await selectProfile(p);notify('Switched to '+p.name); }
+      catch { notify('Couldn’t switch profiles. Try again.'); }
+    };
+    return btn;
+  }));
+  $('recentItems').replaceChildren(...records.slice(0,6).map(itemCard));
+  $('noRecent').hidden = records.length !== 0;
+}
+async function selectProfile(profile,save=false) {
+  await inventoryDB.select(profile,save);
+  if (state.profile?.id !== profile.id) {
+    // Never carry a previous user's unsaved photo or search into another profile.
+    state.records = [];
+    $('inventoryGrid').replaceChildren();
+    $('query').value = $('filter').value = '';
+    resetSample();
+  }
+  state.profile = profile;
+  await refresh();
+}
+
+let profileDraft;
+function previewProfile() {
+  avatar($('avatarPreview'),{name:$('profileName').value,tone:$('profileForm').elements.tone.value});
+  $('profileError').hidden = true;
+}
+function editProfile(create) {
+  if (!state.profile) { notify('Profile storage is unavailable. Try reloading.');return; }
+  const palette = ['orange','sage','blue','plum','honey'];
+  profileDraft = create ? {id:uid(),name:'',tone:palette[state.profiles.length%palette.length],created:Date.now()} : {...state.profile};
+  $('profileName').value = profileDraft.name;
+  $('profileForm').elements.tone.value = profileDraft.tone;
+  $('profileFormTitle').textContent = create?'New profile':'Edit profile';
+  $('saveProfile').textContent = create?'Create profile':'Save changes';
+  previewProfile();
+  $('profileDialog').showModal();
+}
+$('profileForm').oninput = previewProfile;
+$('editProfile').onclick = () => editProfile(false);
+$('newProfile').onclick = () => editProfile(true);
+$('profileForm').onsubmit = async e => {
+  e.preventDefault();
+  const name = $('profileName').value.trim();
+  const report = text => { $('profileError').textContent = text;$('profileError').hidden = false; };
+  if (!name) return report('Enter a display name.');
+  $('saveProfile').disabled = true;
+  try {
+    const create = profileDraft.id !== state.profile?.id;
+    await selectProfile({...profileDraft,name,tone:$('profileForm').elements.tone.value},true);
+    $('profileDialog').close();
+    notify(create ? 'New profile created' : 'Profile updated');
+  } catch (error) {
+    report(error?.name === 'ConstraintError' ? 'That name is already in use on this device.' : 'Couldn’t save this profile. Check your browser storage.');
+  } finally { $('saveProfile').disabled = false; }
+};
+$('viewInventory').onclick = () => { location.hash = 'inventory'; };
+$('profileScan').onclick = () => { location.hash = 'scanner'; };
 
 let draft = null, saving = false;
 function choose(key) {
@@ -588,11 +743,18 @@ function choose(key) {
   if (state.mode === 'live') freeze();
   const record = state.records.find(r=>r.key===key);
   if (record) openItem(record,true);
-  else openItem({...item,image:crop(source(),item.box),detected:item.name,detectedCategory:item.category},true);
+  else {
+    // Leave a small margin around suggested crops, especially for small objects.
+    const [x,y,w,h] = item.box;
+    const left = Math.max(0,x-w*.08),top = Math.max(0,y-h*.08);
+    const box = item.score ? [left,top,Math.min(1,x+w*1.08)-left,Math.min(1,y+h*1.08)-top] : item.box;
+    openItem({...item,box,image:crop(source(),box),detected:item.name,detectedCategory:item.category},true);
+  }
 }
 function openItem(item,fromScan) {
   draft = {...item,fromScan};
   const edit = Boolean(item.id);
+  $('itemOwner').textContent = 'Inventory · '+(state.profile || inventoryDB.initial).name;
   $('itemTitle').textContent = edit ? 'Edit item' : 'Review item';
   $('itemName').value = item.name;
   $('itemName').setCustomValidity('');
@@ -633,7 +795,7 @@ $('itemForm').onsubmit = async e => {
   saving = $('saveItem').disabled = true;
   try {
     await ready;
-    await transact('put',item);
+    await inventoryDB.update(item,state.profile.id);
     $('itemDialog').close();
     await refresh();
     notify(fromScan ? 'Saved to inventory' : 'Changes saved');
@@ -651,7 +813,7 @@ $('deleteItem').onclick = () => {
 $('confirmDelete').onclick = async () => {
   $('confirmDelete').disabled = true;
   try {
-    await transact('delete',draft.id);
+    await inventoryDB.update(draft,state.profile.id,true);
     $('deleteDialog').close();
     $('itemDialog').close();
     await refresh();
@@ -745,22 +907,12 @@ function renderInventory() {
   filter.replaceChildren(new Option('All categories',''),...groups.map(g=>new Option(g)));
   filter.value = groups.includes(category) ? category : '';
   $('inventoryTools').hidden = !n;
-  $('inventorySummary').textContent = n ? n+(n===1?' item':' items')+' saved on this device.' : 'Your saved items live here.';
+  $('inventorySummary').textContent = (state.profile || inventoryDB.initial).name+' · '+n+(n===1?' saved item':' saved items');
   const query = $('query').value.trim().toLowerCase();
   const matches = state.records.filter(item=>(!filter.value || filter.value === item.category)
     && [item.name,item.brand,item.category,item.condition].join(' ').toLowerCase().includes(query));
   const grid = $('inventoryGrid');
-  grid.replaceChildren();
-  for (const item of matches) {
-    const card = make('button','inventory-card'),img = make('img'),desc = make('span','desc');
-    img.loading = 'lazy';
-    img.src = item.image;
-    img.alt = '';
-    desc.append(make('strong','',item.name),make('small','',[item.category,item.brand].filter(Boolean).join(' · ')));
-    card.append(img,desc);
-    card.onclick = () => openItem(item,false);
-    grid.append(card);
-  }
+  grid.replaceChildren(...matches.map(itemCard));
   const empty = $('emptyInventory');
   empty.hidden = Boolean(matches.length);
   if (!matches.length) {
@@ -777,20 +929,25 @@ $('emptyAction').onclick = () => {
 $('toScanner').onclick = () => { location.hash = 'scanner'; };
 function navigate() {
   const inventory = location.hash === '#inventory';
-  document.title = 'RoomScan · '+(inventory?'Inventory':'Room scanner');
+  const profile = location.hash === '#profile';
+  document.title = 'RoomScan · '+(inventory?'Inventory':profile?'Profile':'Room scanner');
   for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
-  if (inventory) {
+  if (inventory || profile) {
     expand(false);
     leaveCamera();
   }
-  $('scanner').hidden = inventory;
+  $('scanner').hidden = inventory || profile;
+  $('profile').hidden = !profile;
   $('inventory').hidden = !inventory;
   $('scanTab').removeAttribute('aria-current');
   $('inventoryTab').removeAttribute('aria-current');
-  $(inventory?'inventoryTab':'scanTab').setAttribute('aria-current','page');
+  $('profileTab').removeAttribute('aria-current');
+  $(inventory?'inventoryTab':profile?'profileTab':'scanTab').setAttribute('aria-current','page');
   if (inventory) {
     $('query').value = $('filter').value = '';
     renderInventory();
+  } else if (profile) {
+    renderProfile();
   } else if (sample.naturalWidth) {
     fittedSize();
     renderItems();

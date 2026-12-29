@@ -1,26 +1,48 @@
 # RoomScan
 
-[Open RoomScan](https://lewbear99.github.io/RoomScan/) on your phone or computer. Scan a room, tap an object and save a cropped photo with a name, category, brand and condition. Everything runs in your browser. There are no accounts, paid APIs, servers to maintain or marketplace connections.
+[Open RoomScan](https://lewbear99.github.io/RoomScan/) on your phone or computer. Scan a room, tap an object and save a cropped photo with a name, category, brand and condition. Everything runs in your browser. Named profiles and their inventories are stored in the browser. No sign-in, paid API or backend is required.
 
 ## Try it
 
 1. Tap a label in the sample room. Its five example labels were placed by hand. You can try the entire save and edit flow without granting camera permission.
-2. Choose **Start camera** and allow video access, or **Upload photo** and choose a picture. The first real scan downloads about 19 MB of scripts and model files from the site. Hold the phone still for a moment.
+2. Choose **Start camera** and allow video access, or **Upload photo** and choose a picture. The first real scan downloads about 19 MB of scripts and model files from the site. Hold the phone still until **Live · Refined** appears, or tap **Freeze & refine** for a closer scan. For a test without a camera, choose **How it works → Scan an example photo**.
 3. Select an object in the room or in **Detected items**. The camera stops and the frame used for the detection stays on screen. Use **Adjust crop** if necessary. Confirm the details and choose **Save to inventory**.
 4. For an object the model missed, choose **Add manually** and draw a rectangle. On a keyboard, focus the image and use the arrows to move the box or Shift with arrows to resize it. **Full photo** resets the selection.
 5. Open **Inventory** to search, filter, edit or delete a saved item. Select a saved label again to change its entry. **Resume camera** starts a new scan.
 
+## Return to your items
+
+[Profile](https://lewbear99.github.io/RoomScan/#profile) shows up to six recent items. Select one to edit it, or choose **View inventory** to see the whole collection.
+
+- **Personal** is the starting profile. If you used the original version, your items and cropped photos carry over automatically in the same browser. The upgrade runs as one IndexedDB transaction.
+- Use the pencil to change the display name or colour. Select **New profile** for a separate empty inventory. A checkmark identifies the current profile.
+- Selecting a different profile clears the unsaved scan. New tabs reopen your most recently selected profile. Tabs already in use keep their own selection.
+- Profiles organize items locally. Anyone with access to the same browser can switch between them. There is no sign-in or cross-device syncing.
+
 ## What the detector can tell you
 
-RoomScan uses [TensorFlow.js COCO-SSD](https://github.com/tensorflow/tfjs-models/tree/master/coco-ssd) with the lightweight MobileNet V2 model. It suggests common object classes using a confidence threshold of 46%. It ignores person detections. The score is a model estimate. Check the label, crop and details yourself. Brands and condition start blank or unconfirmed. The model cannot identify every object, exact product or model number.
+RoomScan uses [TensorFlow.js COCO-SSD](https://github.com/tensorflow/tfjs-models/tree/master/coco-ssd) with the lightweight MobileNet V2 model. It suggests common object classes and skips person detections. The score is a model estimate. Check the label, crop and details yourself. Brands and condition start blank or unconfirmed. The model cannot identify every object, exact product or model number.
 
-Try selecting the bundled [living-room photo](assets/living-room.jpg) with **Upload photo** to compare actual predictions with the example labels. The model can miss the lamp or coffee table. The sample is an illustration of how to use the interface.
+While moving, the camera checks the full scene. When the view settles, RoomScan checks the same frame at six scales and positions in total. It compares the full view with four overlapping corners and a closer centre view, removes predictions cut off by internal tile edges, and merges duplicates. Motion interrupts refinement. Devices running the detector on the CPU or with slow inference use **Quick scan** during live capture. **Freeze & refine** and photo input always request the detailed scan.
+
+The quick preview uses a 60% threshold. Detailed scans keep suggestions at 55% or higher, or at 42% or higher when another view supports the same class and position. The displayed score comes from the model. Repeated detections do not add to that score.
+
+### Reproduce a comparison
+
+Use **Upload photo** with the [living room](assets/living-room.jpg) or [home office](assets/office.jpg). Both are generated examples. The initial sample overlay uses fixed labels, while the photo picker and office demo run the actual detector.
+
+| Image | Original full view | Detailed scan in Chrome |
+| --- | --- | --- |
+| Living room | Sofa, potted plant, chair | Also found the table and bowl. Missed the lamp. |
+| Home office | Labelled the mug as a second mouse and marked the laptop keyboard separately | Identified the mug as a cup and found a book, laptop, clock, chair, mouse, plant and backpack. Missed the bottle. |
+
+These are observations on two examples with a simulated camera feed and uploaded images. They do not establish a general accuracy rate. Results can vary with lighting, image size and device.
 
 ## Data and privacy
 
-- The camera requests video only, with a preference for the rear camera. The camera stops on item review, page hiding or switching to Inventory. **Sample room** returns to the example.
+- The camera requests video only, with a preference for the rear camera. The camera stops on item review, page hiding or switching to Inventory or Profile. **Sample room** returns to the example.
 - The file picker reads your photo locally. There is no image upload endpoint or analytics script. The app fetches its static files from its own host. A web host still receives normal page and file requests.
-- Only the selected crop and item metadata are saved to [IndexedDB](https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API). Saved images are JPEGs up to 1,080 pixels on the longest edge. Review the crop for anything private before you save.
+- The selected crops, item details, profile names, colours and last selection are saved to [IndexedDB](https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API). Saved images are JPEGs up to 1,080 pixels on the longest edge. Review the crop for anything private before you save.
 - Records are specific to the browser profile and web origin. Anyone using that profile or code served from the same origin can potentially access them. GitHub Pages projects on the same username.github.io host share an origin. For sensitive inventories, use a separate trusted origin or a dedicated local port. There is no password, cloud backup or sync.
 - Clearing website data, browser eviction, or leaving a private browsing session can erase records. Keep your original photos elsewhere.
 
@@ -57,16 +79,18 @@ See [GitHub’s publishing guide](https://docs.github.com/en/pages/getting-start
 | Try a plain wall or an unsupported file | A no-results message or a readable error appears. You can select another file. |
 | Start the camera and move slowly, then tap a label | Labels update. Tapping freezes a matching image. The video track stops. |
 | Save a crop, reload, edit, search and delete | Changes persist in the same browser. Cancelling deletion keeps the item. Confirming deletion removes it. |
+| Create a second profile and save the same sample item under a different name | Each profile shows its own entry. Reload reopens the selected profile. |
+| While scanning, move the camera to another room, then stop | The quick preview changes, followed by a refined view on capable hardware. Freeze &amp; refine stops video and checks the still frame. |
 | Test portrait and landscape on iPhone Safari and Android Chrome | Controls remain usable. Cards and labels align with the displayed image after rotation. |
 
 If the camera is unavailable, use the file picker. If detection fails, reload with a network connection or select **Add manually**. If saving fails, check free space and browser site-data settings before retrying.
 
 ## Project files and credits
 
-- `index.html` contains the scanner, inventory and dialogs. `style.css` handles responsive layouts. `app.js` manages the camera, Canvas processing, detector, item review and IndexedDB storage.
+- `index.html` contains the scanner, inventory and dialogs. `style.css` handles responsive layouts. `app.js` manages the camera, Canvas processing, detector, item review and profile navigation. `profiles.js` handles IndexedDB storage and upgrades. `detection.js` handles motion checks, close-ups and prediction merging.
 - [Bundled detector files and licenses](vendor/SOURCES.md) include TensorFlow.js 4.22.0, COCO-SSD 2.2.3 and model weights. They are loaded on demand. Input frames are scaled to at most 640 pixels for inference. The app keeps the larger frame for cropping.
 - [DM Sans](https://fontsource.org/fonts/dm-sans) is locally hosted under the [SIL Open Font License](assets/DM-Sans-OFL.txt). Icons are inline SVG.
-- The [sample room](assets/living-room.jpg) was made for this project using OpenAI’s built-in image generation tool.
+- The [sample room](assets/living-room.jpg) and [office example](assets/office.jpg) were made for this project using OpenAI’s built-in image generation tool.
 
 <details>
 <summary>Sample image prompt</summary>
@@ -80,5 +104,14 @@ Create a beautiful, sunlit, editorial photo of a relaxed and thoughtfully design
 4. A beautiful caramel cognac saddle leather lounge armchair with a solid walnut wood frame, angled toward the sofa at the right foreground, fully visible.
 5. A low oval solid medium walnut coffee table centered in foreground, with a short stack of design books and a little dark ceramic bowl on it.
 A large elegant framed modern abstract art print with a gestural black shape and muted orange shape on cream hangs over sofa. Big bright windows at far left with sheer linen curtains, dappled directional golden sunlight streaming from the left, natural shadows, cozy cream textured wool rug with subtle line pattern. Tactile natural materials, subtle grain, rich colors, detailed, natural photographic realism, gorgeous soft contrast, inviting, warm, aspirational but lived-in. Wide enough to show all 5 objects clearly, no clipping. Avoid overly tidy glossy CGI render look, avoid washed out colors. No people, no pets, no labels, no watermarks, no typography, no overlays.
+
+</details>
+
+<details>
+<summary>Office image prompt</summary>
+
+Use case: photorealistic-natural
+Asset type: realistic test photo for an on-device household object detector.
+A natural detailed 3:2 landscape photograph of a real person's bright small home office, viewed from six feet away from a slight diagonal, looking slightly down, ordinary phone camera. A wide light oak desk and one gray upholstered office chair, and a black backpack on the floor to the right. On the desk against a pale blue wall, an open silver laptop with a visible neutral blue screen in the middle, a small black computer mouse to its right on a light mouse mat, and a white ceramic coffee mug slightly forward of the laptop at the opposite side. A small leafy green potted houseplant at the far right end of the desk. A few books and stainless steel water bottle at the far left. Round white wall clock with black hands high on wall. Window light. Realistic detail, soft natural shadows, informal interior, each object separated and unobscured, belongings of various scales. No people. No visible logos, watermarks, annotations, labels or overlays.
 
 </details>

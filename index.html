@@ -9,8 +9,10 @@
   <title>RoomScan · Room scanner</title>
   <link rel="icon" href="assets/mark.svg">
   <link rel="preload" href="assets/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="style.css">
-  <script src="app.js" defer></script>
+  <link rel="stylesheet" href="style.css?v=2">
+  <script src="profiles.js" defer></script>
+  <script src="detection.js" defer></script>
+  <script src="app.js?v=2" defer></script>
 </head>
 <body>
   <header class="top">
@@ -19,6 +21,7 @@
       <nav aria-label="Main">
         <a href="#scanner" id="scanTab" aria-current="page"><i data-icon="scan"></i>Scanner</a>
         <a href="#inventory" id="inventoryTab"><i data-icon="box"></i>Inventory<span id="total" hidden>0</span></a>
+        <a href="#profile" id="profileTab"><i data-icon="user"></i>Profile</a>
       </nav>
       <button class="help" id="help" aria-label="How it works"><i data-icon="help"></i><span>How it works</span></button>
     </div>
@@ -83,9 +86,56 @@
         <button class="btn" id="emptyAction">Open scanner</button>
       </div>
     </section>
+    <section id="profile" aria-labelledby="profileTitle" hidden>
+      <div class="heading">
+        <div><h1 id="profileTitle">My profile</h1><p>Pick up where you left off on this device.</p></div>
+        <button class="btn primary" id="viewInventory"><i data-icon="box"></i>View inventory</button>
+      </div>
+      <div class="profile-layout">
+        <div class="panel profile-panel">
+          <div class="identity">
+            <span class="avatar" id="profileAvatar" aria-hidden="true"></span>
+            <div class="desc"><strong id="currentName"></strong><small id="profileStats"></small></div>
+            <button class="quiet circle" id="editProfile" aria-label="Edit profile" title="Edit profile"><i data-icon="edit"></i></button>
+          </div>
+          <h2>Profiles on this device</h2>
+          <div id="profileList" aria-label="Choose a profile"></div>
+          <button class="btn" id="newProfile"><i data-icon="plus"></i>New profile</button>
+          <p class="local-note">Profiles keep inventories separate in this browser. Anyone using this browser can switch profiles.</p>
+        </div>
+        <div class="recent">
+          <h2>Recently saved</h2>
+          <div id="recentItems"></div>
+          <div class="empty" id="noRecent">
+            <div class="big-icon"><i data-icon="box"></i></div>
+            <h2>No items saved yet</h2>
+            <p>Scan a room and save an item to see it here.</p>
+            <button class="btn" id="profileScan"><i data-icon="scan"></i>Open scanner</button>
+          </div>
+        </div>
+      </div>
+    </section>
     <footer><i data-icon="shield"></i>Photos and inventory stay on this device.</footer>
   </main>
 
+  <dialog id="profileDialog" aria-labelledby="profileFormTitle">
+    <form id="profileForm">
+      <div class="dialog-head"><h2 id="profileFormTitle">Edit profile</h2><button class="circle quiet" type="button" data-close aria-label="Close"><i data-icon="x"></i></button></div>
+      <span class="avatar" id="avatarPreview" aria-hidden="true"></span>
+      <label for="profileName">Display name</label>
+      <input id="profileName" placeholder="Enter a name" required maxlength="36" autocomplete="off" autofocus>
+      <fieldset id="palette">
+        <legend>Profile colour</legend>
+        <label><input type="radio" name="tone" value="orange" aria-label="Orange" checked></label>
+        <label><input type="radio" name="tone" value="sage" aria-label="Sage"></label>
+        <label><input type="radio" name="tone" value="blue" aria-label="Blue"></label>
+        <label><input type="radio" name="tone" value="plum" aria-label="Plum"></label>
+        <label><input type="radio" name="tone" value="honey" aria-label="Honey"></label>
+      </fieldset>
+      <p class="error" id="profileError" role="alert" hidden></p>
+      <div class="dialog-actions"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary" id="saveProfile">Save profile</button></div>
+    </form>
+  </dialog>
   <dialog id="itemDialog" aria-labelledby="itemTitle">
     <form id="itemForm">
       <div class="dialog-head"><h2 id="itemTitle">Review item</h2><button class="circle quiet" type="button" aria-label="Close" data-close autofocus><i data-icon="x"></i></button></div>
@@ -99,6 +149,7 @@
         </select></label>
       </div>
       <label>Brand <span class="muted">(optional)</span><input id="brand" maxlength="70" placeholder="Unknown" autocomplete="off"></label>
+      <p id="itemOwner"></p>
       <p role="alert" class="error" hidden id="itemError"></p>
       <div class="dialog-actions">
         <button type="button" id="deleteItem" class="circle danger" aria-label="Delete item" title="Delete item" hidden><i data-icon="trash"></i></button>
@@ -124,10 +175,11 @@
   <dialog id="guide" aria-labelledby="guideTitle">
     <div class="dialog-head"><h2 id="guideTitle">How it works</h2><button class="circle quiet" data-close aria-label="Close"><i data-icon="x"></i></button></div>
     <ol>
-      <li><i data-icon="camera"></i><div><strong>Show a room</strong><p>Start the camera or choose a photo. The sample has five hand-placed labels so you can try it right away.</p></div></li>
+      <li><i data-icon="camera"></i><div><strong>Show a room</strong><p>Start the camera or choose a photo. Hold still for the detailed scan, or tap Freeze &amp; refine to check five close-ups. The sample room has five preset labels.</p></div></li>
       <li><i data-icon="scan"></i><div><strong>Review each suggestion</strong><p>Tap a label or a row to see the crop. Check the name and category. The detector can miss items or guess wrong. Use Add manually to draw your own box.</p></div></li>
-      <li><i data-icon="box"></i><div><strong>Keep your own inventory</strong><p>Only items you save are stored. Open Inventory to find, change or delete them.</p></div></li>
+      <li><i data-icon="box"></i><div><strong>Keep your own inventory</strong><p>Only items you save are stored. Open Profile to switch inventories or return to recently saved items.</p></div></li>
     </ol>
+    <button id="tryScan"><img src="assets/office.jpg" loading="lazy" alt=""><span>Scan an example photo<small>Try the detector without your camera</small></span><i data-icon="scan"></i></button>
     <p class="privacy">Processing happens in this browser. Your inventory stays on this site in this browser profile. Clearing site data or closing a private session can erase it.</p>
     <button class="btn primary" data-close>Got it</button>
   </dialog>
