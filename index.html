@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#faf9f6">
+  <meta name="description" content="Scan household objects and save a personal photo inventory on your device. Try RoomScan with a sample room, your camera or a photo.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; connect-src 'self'">
+  <title>RoomScan · Room scanner</title>
+  <link rel="icon" href="assets/mark.svg">
+  <link rel="preload" href="assets/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap bar">
+      <a href="#scanner" class="brand" aria-label="RoomScan home"><img alt="" src="assets/mark.svg" width="36" height="36">RoomScan</a>
+      <nav aria-label="Main">
+        <a href="#scanner" id="scanTab" aria-current="page"><i data-icon="scan"></i>Scanner</a>
+        <a href="#inventory" id="inventoryTab"><i data-icon="box"></i>Inventory<span id="total" hidden>0</span></a>
+      </nav>
+      <button class="help" id="help" aria-label="How it works"><i data-icon="help"></i><span>How it works</span></button>
+    </div>
+  </header>
+  <noscript>Please enable JavaScript to scan and save items.</noscript>
+  <main class="wrap">
+    <div id="storageWarning" class="notice" role="alert" hidden></div>
+    <section id="scanner" aria-labelledby="scanTitle">
+      <div class="heading">
+        <div>
+          <h1 id="scanTitle">Room scanner</h1>
+          <p>Tap a label to review and save an item<span class="long-tip"> to your inventory</span>.</p>
+        </div>
+        <div class="actions">
+          <button class="btn" id="uploadButton"><i data-icon="photo"></i>Upload photo</button>
+          <input type="file" accept="image/*" id="photoInput" aria-label="Choose a photo" hidden>
+          <button class="btn primary" id="cameraButton"><i data-icon="camera"></i>Start camera</button>
+        </div>
+      </div>
+      <div class="notice" id="message" role="status" hidden></div>
+      <div class="workspace">
+        <div id="stage" class="stage" role="group" aria-label="Room view">
+          <div id="frame">
+            <img src="assets/living-room.jpg" id="sample" width="1536" height="1024" fetchpriority="high" alt="Sample living room with a sofa, lamp, coffee table, armchair and potted plant">
+            <video id="video" playsinline muted hidden aria-label="Live camera"></video>
+            <canvas id="photo" hidden aria-label="Current photo"></canvas>
+            <div id="labels"></div>
+          </div>
+          <div class="overlay-controls">
+            <div class="glass status" id="sourceBadge"><i data-icon="image"></i>Sample room</div>
+            <div class="tools">
+              <button id="toggleLabels" class="glass circle" title="Hide labels" aria-label="Hide labels"><i data-icon="eye"></i></button>
+              <button id="expand" class="glass circle" title="Expand view" aria-label="Expand view"><i data-icon="expand"></i></button>
+            </div>
+          </div>
+          <div id="stageActions" hidden></div>
+        </div>
+        <section id="results" class="panel" aria-labelledby="detectedHeading">
+          <div class="panel-head">
+            <h2 id="detectedHeading">Detected items</h2><span class="count" id="count">5</span>
+            <button id="sort" class="quiet circle" title="Sort by name" aria-label="Sort by name" aria-pressed="false"><i data-icon="sort"></i></button>
+          </div>
+          <div id="detections"></div>
+          <div class="panel-end"><button class="btn" id="manual"><i data-icon="plus"></i>Add manually</button></div>
+        </section>
+      </div>
+    </section>
+    <section id="inventory" aria-labelledby="inventoryTitle" hidden>
+      <div class="heading">
+        <div><h1 id="inventoryTitle">Inventory</h1><p id="inventorySummary"></p></div>
+        <button class="btn primary" id="toScanner"><i data-icon="scan"></i>Scan items</button>
+      </div>
+      <div class="inventory-tools" id="inventoryTools">
+        <label class="search"><i data-icon="search"></i><input id="query" type="search" placeholder="Search your inventory" aria-label="Search inventory"></label>
+        <select id="filter" aria-label="Filter by category"></select>
+      </div>
+      <div id="inventoryGrid"></div>
+      <div id="emptyInventory" class="empty" hidden>
+        <div class="big-icon"><i data-icon="box"></i></div>
+        <h2>Your inventory is empty</h2>
+        <p>Save your first item from the scanner to see it here.</p>
+        <button class="btn" id="emptyAction">Open scanner</button>
+      </div>
+    </section>
+    <footer><i data-icon="shield"></i>Photos and inventory stay on this device.</footer>
+  </main>
+
+  <dialog id="itemDialog" aria-labelledby="itemTitle">
+    <form id="itemForm">
+      <div class="dialog-head"><h2 id="itemTitle">Review item</h2><button class="circle quiet" type="button" aria-label="Close" data-close autofocus><i data-icon="x"></i></button></div>
+      <div class="preview"><img id="cropPreview" alt="Item crop"><button type="button" class="glass" id="recrop"><i data-icon="crop"></i>Adjust crop</button></div>
+      <div id="evidence"></div>
+      <label>Item name<input id="itemName" required maxlength="80" placeholder="e.g. Desk chair" autocomplete="off"></label>
+      <div class="fields">
+        <label>Category<select id="category"></select></label>
+        <label>Condition<select id="condition">
+          <option>Unconfirmed</option><option>New</option><option>Like new</option><option>Good</option><option>Fair</option><option>Poor</option>
+        </select></label>
+      </div>
+      <label>Brand <span class="muted">(optional)</span><input id="brand" maxlength="70" placeholder="Unknown" autocomplete="off"></label>
+      <p role="alert" class="error" hidden id="itemError"></p>
+      <div class="dialog-actions">
+        <button type="button" id="deleteItem" class="circle danger" aria-label="Delete item" title="Delete item" hidden><i data-icon="trash"></i></button>
+        <button type="button" class="btn" data-close>Cancel</button>
+        <button class="btn primary" type="submit" id="saveItem">Save to inventory</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="cropDialog" aria-labelledby="cropTitle">
+    <div class="dialog-head"><h2 id="cropTitle">Select an item</h2><button class="circle quiet" data-close aria-label="Cancel crop"><i data-icon="x"></i></button></div>
+    <p>Drag a box around the item. Drag again to redraw it.</p>
+    <canvas id="cropCanvas" tabindex="0" aria-label="Crop area. Use arrow keys to move. Hold Shift with arrows to resize."></canvas>
+    <div class="dialog-actions">
+      <button class="btn" id="whole">Full photo</button>
+      <button class="btn primary" id="useCrop">Use crop</button>
+    </div>
+  </dialog>
+  <dialog id="deleteDialog" aria-labelledby="deleteTitle">
+    <h2 id="deleteTitle">Delete item?</h2>
+    <p id="deleteNote"></p><p role="alert" class="error" hidden id="deleteError"></p>
+    <div class="dialog-actions"><button class="btn" data-close autofocus>Cancel</button><button class="btn destructive" id="confirmDelete">Delete</button></div>
+  </dialog>
+  <dialog id="guide" aria-labelledby="guideTitle">
+    <div class="dialog-head"><h2 id="guideTitle">How it works</h2><button class="circle quiet" data-close aria-label="Close"><i data-icon="x"></i></button></div>
+    <ol>
+      <li><i data-icon="camera"></i><div><strong>Show a room</strong><p>Start the camera or choose a photo. The sample has five hand-placed labels so you can try it right away.</p></div></li>
+      <li><i data-icon="scan"></i><div><strong>Review each suggestion</strong><p>Tap a label or a row to see the crop. Check the name and category. The detector can miss items or guess wrong. Use Add manually to draw your own box.</p></div></li>
+      <li><i data-icon="box"></i><div><strong>Keep your own inventory</strong><p>Only items you save are stored. Open Inventory to find, change or delete them.</p></div></li>
+    </ol>
+    <p class="privacy">Processing happens in this browser. Your inventory stays on this site in this browser profile. Clearing site data or closing a private session can erase it.</p>
+    <button class="btn primary" data-close>Got it</button>
+  </dialog>
+  <div role="status" id="toast" hidden></div>
+</body>
+</html>
