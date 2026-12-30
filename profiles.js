@@ -7,6 +7,7 @@ const inventoryDB = (() => {
   // Verified identity stays in memory for this tab only. Keep the Google
   // namespace out of the local picker and the persisted startup preference.
   let signedInId = null;
+  let identityRevision = 0;
   const isLinked = id => typeof id === 'string' && id.startsWith('google:');
   const allowed = id => !isLinked(id) || id === signedInId;
   const initial = {id:'personal',name:'Personal',tone:'orange',created:0};
@@ -60,6 +61,7 @@ const inventoryDB = (() => {
     return transact(['profiles','settings','items'],'readonly',tx => {
       const all = tx.objectStore('profiles').getAll();
       const selected = tx.objectStore('settings').get('active');
+      const revision = identityRevision;
       let profile,records;
       selected.onsuccess = () => {
         profile = all.result.find(p => allowed(p.id) && p.id === (profileId || selected.result))
@@ -67,6 +69,7 @@ const inventoryDB = (() => {
         records = tx.objectStore('items').index('profile').getAll(profile.id);
       };
       return () => ({
+        revision,
         profiles:all.result.filter(p=>!isLinked(p.id)).sort((a,b)=>a.created-b.created),
         profile,records:records.result.sort((a,b)=>b.created-a.created)
       });
@@ -83,9 +86,31 @@ const inventoryDB = (() => {
       return () => entry.result || first;
     });
     signedInId = profile.id;
+    identityRevision++;
     return profile;
   }
-  function signOut() { signedInId = null; }
+  function signOut() { signedInId = null; identityRevision++; }
+  function isCurrent(revision) { return revision === identityRevision; }
+
+  async function copyLocalItems(fromId, toId) {
+    if (isLinked(fromId) || !isLinked(toId) || signedInId !== toId) throw Error('Invalid profile selection');
+    return transact(['items'], 'readwrite', tx => {
+      const store = tx.objectStore('items');
+      const index = store.index('profile');
+      const source = index.getAll(fromId);
+      const destination = index.getAll(toId);
+      let copied = 0;
+      destination.onsuccess = () => {
+        const seen = new Set(destination.result.map(item => item.copiedFrom || item.id));
+        for (const item of source.result) {
+          if (seen.has(item.id)) continue;
+          store.add({...item, id:crypto.randomUUID(), profileId:toId, copiedFrom:item.id});
+          copied++;
+        }
+      };
+      return () => copied;
+    });
+  }
 
   function select(profile,save=false) {
     if (!allowed(profile.id)) throw Error('Please sign in again.');
@@ -112,5 +137,5 @@ const inventoryDB = (() => {
       };
     });
   }
-  return {open,read,select,update,initial,signIn,signOut,isLinked};
+  return {open,read,select,update,initial,signIn,signOut,isLinked,isCurrent,copyLocalItems};
 })();

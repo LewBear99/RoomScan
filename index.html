@@ -10,11 +10,11 @@
   <title>RoomScan · Room scanner</title>
   <link rel="icon" href="assets/mark.svg">
   <link rel="preload" href="assets/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="style.css?v=3">
-  <script src="signin.js" defer></script>
-  <script src="profiles.js?v=3" defer></script>
+  <link rel="stylesheet" href="style.css?v=4">
+  <script src="signin.js?v=4" defer></script>
+  <script src="profiles.js?v=4" defer></script>
   <script src="detection.js" defer></script>
-  <script src="app.js?v=3" defer></script>
+  <script src="app.js?v=4" defer></script>
 </head>
 <body>
   <header class="top">
@@ -110,6 +110,7 @@
               </svg>
               Sign in with Google
             </button>
+            <button class="btn" id="recoverLocal" type="button" hidden>Recover local saved items</button>
             <button class="btn" id="googleSignOut" type="button" hidden>Sign out</button>
             <p class="local-note" id="loginNote"></p>
             <p id="signInStatus" role="status" hidden></p>
@@ -134,6 +135,13 @@
     <footer><i data-icon="shield"></i>Photos and inventory stay on this device.</footer>
   </main>
 
+  <dialog id="recoveryDialog" aria-labelledby="recoveryTitle">
+    <div class="dialog-head"><h2 id="recoveryTitle">Copy saved items</h2><button class="circle quiet" data-close aria-label="Close"><i data-icon="x"></i></button></div>
+    <p>Choose a local profile to copy its inventory into your signed-in profile. Originals stay in the local profile.</p>
+    <label for="recoverFrom">Local profile</label>
+    <select id="recoverFrom"></select>
+    <div class="dialog-actions"><button class="btn" data-close>Cancel</button><button class="btn primary" id="recoverConfirm">Copy items</button></div>
+  </dialog>
   <dialog id="profileDialog" aria-labelledby="profileFormTitle">
     <form id="profileForm">
       <div class="dialog-head"><h2 id="profileFormTitle">Edit profile</h2><button class="circle quiet" type="button" data-close aria-label="Close"><i data-icon="x"></i></button></div>

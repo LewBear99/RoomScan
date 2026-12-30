@@ -311,3 +311,6 @@ dialog::backdrop{background:#1e190f70;-webkit-backdrop-filter:blur(4px);backdrop
 #account .local-note{margin:10px 0 0}
 #signInStatus{margin:10px 0 0;font-size:13px;line-height:1.45;color:#a73c12}
 #account:not([hidden]) + h2{border-top:1px solid var(--line);padding-top:18px;margin-top:18px}
+
+#recoverLocal{margin-bottom:8px}
+#recoveryDialog label{display:block;margin:18px 0 6px;font-size:14px;font-weight:600}

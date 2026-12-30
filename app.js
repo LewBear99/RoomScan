@@ -623,7 +623,7 @@ async function refresh() {
   try {
     await connection;
     const next = await inventoryDB.read(state.profile?.id);
-    if (request !== refreshId) return;
+    if (request !== refreshId || !inventoryDB.isCurrent(next.revision)) return;
     Object.assign(state,next);
     $('storageWarning').hidden = true;
   } catch (error) {
@@ -644,7 +644,7 @@ async function refresh() {
   if (!$('scanner').hidden && (state.mode !== 'sample' || sample.naturalWidth)) renderItems();
 }
 const ready = refresh();
-window.addEventListener('focus',() => { if (state.profile) refresh(); });
+window.addEventListener('focus',() => { if (state.profile && !authPending) refresh(); });
 
 function itemCard(item) {
   const card = make('button','inventory-card'),img = make('img'),desc = make('span','desc');
@@ -687,6 +687,7 @@ function renderProfile() {
   $('noRecent').hidden = records.length !== 0;
 }
 async function selectProfile(profile,save=false) {
+  ++refreshId;
   await inventoryDB.select(profile,save);
   if (state.profile?.id !== profile.id) {
     // Never carry a previous user's unsaved photo or search into another profile.
@@ -695,6 +696,7 @@ async function selectProfile(profile,save=false) {
     $('query').value = $('filter').value = '';
     resetSample();
   }
+  ++refreshId;
   state.profile = profile;
   await refresh();
 }
@@ -712,6 +714,7 @@ function renderAccount() {
   $('googleSignIn').hidden = active;
   $('googleSignIn').disabled = authPending;
   $('googleSignOut').hidden = !active;
+  $('recoverLocal').hidden = !active;
   $('loginNote').textContent = active ?
     'Signed in with Google for this tab. Your inventory stays in this browser. Reloading or signing out ends this session.' :
     'Netlify Identity uses your Google name and email for sign-in. Your Google profile has its own inventory in this browser.';
@@ -724,6 +727,7 @@ $('googleSignIn').onclick = async () => {
   if (authPending || !state.profile || inventoryDB.isLinked(state.profile.id)) return;
   authPending = true;
   const original = state.profile;
+  if (navigator.storage?.persist) navigator.storage.persist().catch(()=>{});
   renderAccount();
   loginStatus('Complete sign-in in the Google window.');
   try {
@@ -753,6 +757,7 @@ async function endGoogleSession(text) {
   if (!inventoryDB.isLinked(state.profile?.id)) return;
   clearTimeout(signOutTimer);
   inventoryDB.signOut();
+  ++refreshId;
   // Clear both visible and off-screen contents before opening the local profile.
   for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
   draft = null;
@@ -779,6 +784,24 @@ async function endGoogleSession(text) {
   notify(text);
 }
 $('googleSignOut').onclick = () => endGoogleSession('Signed out of RoomScan');
+$('recoverLocal').onclick = () => {
+  const options = state.profiles.map(profile => new Option(profile.name,profile.id));
+  $('recoverFrom').replaceChildren(...options);
+  if (previousLocal) $('recoverFrom').value = previousLocal.id;
+  $('recoveryDialog').showModal();
+};
+$('recoverConfirm').onclick = async () => {
+  const button = $('recoverConfirm');
+  button.disabled = true;
+  try {
+    const count = await inventoryDB.copyLocalItems($('recoverFrom').value,state.profile.id);
+    $('recoveryDialog').close();
+    await refresh();
+    notify(count ? 'Copied '+count+' saved item'+(count===1?'':'s') : 'No new items to copy');
+  } catch { notify('Couldn’t copy saved items. Please try again.'); }
+  finally { button.disabled=false; }
+};
+
 window.addEventListener('pagehide',()=>{
   roomLogin.cancel();
   if (inventoryDB.isLinked(state.profile?.id)) endGoogleSession('Session ended');
@@ -838,7 +861,7 @@ function choose(key) {
   }
 }
 function openItem(item,fromScan) {
-  draft = {...item,fromScan};
+  draft = {...item,fromScan,ownerProfileId:state.profile?.id || inventoryDB.initial.id};
   const edit = Boolean(item.id);
   $('itemOwner').textContent = 'Inventory · '+(state.profile || inventoryDB.initial).name;
   $('itemTitle').textContent = edit ? 'Edit item' : 'Review item';
@@ -872,7 +895,7 @@ $('itemForm').onsubmit = async e => {
     $('itemName').reportValidity();
     return;
   }
-  const {fromScan,anchor,glyph,order,focus,...item} = draft;
+  const {fromScan,anchor,glyph,order,focus,ownerProfileId,...item} = draft;
   if (!item.id) { item.id = uid();item.created = Date.now(); }
   item.name = name;
   item.brand = $('brand').value.trim();
@@ -881,7 +904,9 @@ $('itemForm').onsubmit = async e => {
   saving = $('saveItem').disabled = true;
   try {
     await ready;
-    await inventoryDB.update(item,state.profile.id);
+    if (state.profile.id !== ownerProfileId) throw Error('Profile changed');
+    await inventoryDB.update(item,ownerProfileId);
+    if (navigator.storage?.persist) navigator.storage.persist().catch(()=>{});
     $('itemDialog').close();
     await refresh();
     notify(fromScan ? 'Saved to inventory' : 'Changes saved');
@@ -899,7 +924,8 @@ $('deleteItem').onclick = () => {
 $('confirmDelete').onclick = async () => {
   $('confirmDelete').disabled = true;
   try {
-    await inventoryDB.update(draft,state.profile.id,true);
+    if (draft.ownerProfileId !== state.profile.id) throw Error('Profile changed');
+    await inventoryDB.update(draft,draft.ownerProfileId,true);
     $('deleteDialog').close();
     $('itemDialog').close();
     await refresh();

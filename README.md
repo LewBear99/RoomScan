@@ -21,7 +21,7 @@
 
 ## Google sign-in
 
-Open **Profile**, then **Sign in with Google**. Netlify Identity handles Google authentication and verifies the returned account before RoomScan opens its local inventory. Existing local profiles remain available after signing out. Returning with the same Google account in the same browser opens its previous inventory.
+Open **Profile**, then **Sign in with Google**. Netlify Identity handles Google authentication and verifies the returned account before RoomScan opens its local inventory. Existing local profiles remain available after signing out. Returning with the same Google account in the same browser opens its previous inventory. If earlier items were saved under a local profile, use **Recover local saved items** while signed in to copy them into the account inventory. RoomScan requests persistent browser storage when available.
 
 - Google and Netlify process account information, including name and email. RoomScan stores the account identifier and display name locally, along with saved inventory items. Images remain in browser storage.
 - Google sign-in applies to the current tab. Reloading or signing out ends the RoomScan session. Local storage is not a security boundary against someone with access to your browser or other code on the same web origin.
