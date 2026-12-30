@@ -978,7 +978,7 @@ function drawCrop() {
   ctx.strokeStyle = 'white';
   ctx.lineWidth = Math.max(2,w/230);
   ctx.strokeRect(x,y,bw,bh);
-  ctx.strokeStyle = '#f25927';
+  ctx.strokeStyle = '#397bf6';
   ctx.lineWidth /= 2;
   ctx.strokeRect(x,y,bw,bh);
 }

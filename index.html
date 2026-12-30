@@ -4,28 +4,35 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="identity-origin" content="https://remarkable-marzipan-88933f.netlify.app">
-  <meta name="theme-color" content="#faf9f6">
+  <meta name="theme-color" content="#f3f7ff">
   <meta name="description" content="Scan household objects and save a personal photo inventory on your device. Try RoomScan with a sample room, your camera or a photo.">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; connect-src 'self'">
   <title>RoomScan · Room scanner</title>
-  <link rel="icon" href="assets/mark.svg">
+  <link rel="icon" href="assets/mark.svg?v=6">
   <link rel="preload" href="assets/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="style.css?v=5">
+  <script src="theme.js?v=6"></script>
+  <link rel="stylesheet" href="style.css?v=6">
   <script src="signin.js?v=4" defer></script>
   <script src="profiles.js?v=4" defer></script>
   <script src="detection.js" defer></script>
-  <script src="app.js?v=5" defer></script>
+  <script src="app.js?v=6" defer></script>
 </head>
 <body>
   <header class="top">
     <div class="wrap bar">
-      <a href="#scanner" class="brand" aria-label="RoomScan home"><img alt="" src="assets/mark.svg" width="36" height="36">RoomScan</a>
+      <a href="#scanner" class="brand" aria-label="RoomScan home"><img alt="" src="assets/mark.svg?v=6" width="36" height="36">RoomScan</a>
       <nav aria-label="Main">
         <a href="#scanner" id="scanTab" aria-current="page"><i data-icon="scan"></i>Scanner</a>
         <a href="#inventory" id="inventoryTab"><i data-icon="box"></i>Inventory<span id="total" hidden>0</span></a>
         <a href="#profile" id="profileTab"><i data-icon="user"></i>Profile</a>
       </nav>
-      <button class="help" id="help" aria-label="How it works"><i data-icon="help"></i><span>How it works</span></button>
+      <div class="header-tools">
+        <button class="theme-toggle" id="themeToggle" role="switch" aria-label="Dark mode" aria-checked="false" type="button">
+          <svg class="theme-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
+          <svg class="theme-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M21 13.2A9 9 0 1 1 10.8 3 7 7 0 0 0 21 13.2Z"/></svg>
+        </button>
+        <button class="help" id="help" aria-label="How it works"><i data-icon="help"></i><span>How it works</span></button>
+      </div>
     </div>
   </header>
   <noscript>Please enable JavaScript to scan and save items.</noscript>
