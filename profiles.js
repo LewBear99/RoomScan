@@ -95,7 +95,7 @@ const inventoryDB = (() => {
       const entry = store.get(user.id);
       const first = {id:user.id,name:user.name,tone:'blue',created:Date.now()};
       entry.onsuccess = () => { if (!entry.result) store.add(first); };
-      tx.objectStore('settings').put({profileId:user.id,expires:Date.now()+sessionLifetime},sessionKey);
+      tx.objectStore('settings').put({profileId:user.id,expires:Date.now()+sessionLifetime,cloud:user.cloud || null},sessionKey);
       return () => entry.result || first;
     });
     signedInId = profile.id;
@@ -118,6 +118,74 @@ const inventoryDB = (() => {
   }
   function isCurrent(revision) { return revision === identityRevision; }
 
+  const syncPrefix=profileId=>'sync:'+profileId+':';
+  const syncKey=(profileId,id)=>syncPrefix(profileId)+id;
+  function queueWrite(settings,profileId,item,remove) {
+    const key=syncKey(profileId,item.id);
+    const prior=settings.get(key);
+    prior.onsuccess=()=>settings.put({
+      id:item.id,version:prior.result?.version || null,dirty:true,
+      deleted:remove,mutation:crypto.randomUUID()
+    },key);
+  }
+
+  function syncState(profileId) {
+    return transact(['settings','items'],'readwrite',tx=>{
+      const settings=tx.objectStore('settings');
+      const items=tx.objectStore('items').index('profile').getAll(profileId);
+      const prefix=syncPrefix(profileId);
+      const queue=settings.getAll(IDBKeyRange.bound(prefix,prefix+'\uffff'));
+      const session=settings.get(sessionKey);
+      let result=null;
+      session.onsuccess=()=>{
+        const active=session.result;
+        if (!validSession(active) || active.profileId!==profileId || !active.cloud || active.cloud.expires<=Date.now()) return;
+        // Existing account items from before cloud sync are queued on first use.
+        const records=items.result;
+        const entries=queue.result;
+        const known=new Set(entries.map(entry=>entry.id));
+        for (const item of records) if (!known.has(item.id)) {
+          const entry={id:item.id,version:null,dirty:true,deleted:false,mutation:crypto.randomUUID()};
+          entries.push(entry);
+          settings.put(entry,syncKey(profileId,item.id));
+        }
+        result={cloud:active.cloud,entries,records};
+      };
+      return ()=>result;
+    });
+  }
+
+  function applySync(profileId,entry,remote,{ack=false,conflict=false}={}) {
+    return transact(['settings','items'],'readwrite',tx=>{
+      const settings=tx.objectStore('settings'),items=tx.objectStore('items');
+      const active=settings.get(sessionKey);
+      active.onsuccess=()=>{
+        if (!validSession(active.result) || active.result.profileId!==profileId || !active.result.cloud) tx.abort();
+      };
+      const key=syncKey(profileId,entry.id);
+      const prior=settings.get(key);
+      const local=items.get(entry.id);
+      local.onsuccess=()=>{
+        if (local.result && local.result.profileId!==profileId) {tx.abort();return;}
+        const meta=prior.result;
+        if (meta?.dirty && meta.mutation!==entry.mutation) {
+          if (ack) settings.put({...meta,version:remote.version},key);
+          return;
+        }
+        if (meta?.dirty && !ack && !conflict) return;
+        // Retain a conflicting local edit as a separate copy so neither device loses it.
+        if (conflict && meta?.dirty && !meta.deleted && local.result) {
+          const copy={...local.result,id:crypto.randomUUID(),name:local.result.name.slice(0,63)+' (conflict copy)'};
+          items.put(copy);
+          queueWrite(settings,profileId,copy,false);
+        }
+        if (remote.deleted) items.delete(entry.id);
+        else items.put({...remote.item,profileId});
+        settings.put({id:entry.id,version:remote.version,dirty:false,deleted:remote.deleted},key);
+      };
+    });
+  }
+
   async function copyLocalItems(fromId, toId) {
     if (isLinked(fromId) || !isLinked(toId) || signedInId !== toId) throw Error('Invalid profile selection');
     return transact(['items','settings'], 'readwrite', tx => {
@@ -132,7 +200,9 @@ const inventoryDB = (() => {
         const seen = new Set(destination.result.map(item => item.copiedFrom || item.id));
         for (const item of source.result) {
           if (seen.has(item.id)) continue;
-          store.add({...item, id:crypto.randomUUID(), profileId:toId, copiedFrom:item.id});
+          const copy={...item, id:crypto.randomUUID(), profileId:toId, copiedFrom:item.id};
+          store.add(copy);
+          queueWrite(tx.objectStore('settings'),toId,copy,false);
           copied++;
         }
       };
@@ -166,8 +236,9 @@ const inventoryDB = (() => {
         if (existing.result && existing.result.profileId !== profileId) { tx.abort();return; }
         if (remove) items.delete(item.id);
         else items.put({...item,profileId});
+        if (isLinked(profileId)) queueWrite(tx.objectStore('settings'),profileId,item,remove);
       };
     });
   }
-  return {open,read,select,update,initial,signIn,signOut,isLinked,isCurrent,copyLocalItems};
+  return {open,read,select,update,initial,signIn,signOut,isLinked,isCurrent,copyLocalItems,syncState,applySync};
 })();

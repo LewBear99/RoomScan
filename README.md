@@ -17,16 +17,21 @@
 - **Personal** is the starting profile. If you used the original version, your items and cropped photos carry over automatically in the same browser. The upgrade runs as one IndexedDB transaction.
 - Use the pencil to change the display name or colour. Select **New profile** for a separate empty inventory. A checkmark identifies the current profile.
 - Selecting a different profile clears the unsaved scan. New tabs reopen your most recently selected profile. Tabs already in use keep their own selection.
-- Profiles organize items locally. Anyone with access to the same browser can switch between them. Optional Google sign-in opens an account-specific inventory in the current browser. There is no cross-device syncing.
+- Profiles organize items locally. Anyone with access to the same browser can switch between them. Optional Google sign-in opens an account-specific inventory in the current browser. Google account profiles can sync with private cloud storage when cloud sync is enabled.
 
 ## Google sign-in
 
 Open **Profile**, then **Sign in with Google**. Netlify Identity handles Google authentication and verifies the returned account before RoomScan opens its local inventory. Existing local profiles remain available after signing out. Returning with the same Google account in the same browser opens its previous inventory. If earlier items were saved under a local profile, use **Recover local saved items** while signed in to copy them into the account inventory. RoomScan requests persistent browser storage when available.
 
-- Google and Netlify process account information, including name and email. RoomScan stores the account identifier and display name locally, along with saved inventory items. Images remain in browser storage.
+- Google and Netlify process account information, including name and email. RoomScan stores the account identifier and display name locally, along with saved inventory items. Saved photos and details remain in browser storage and may be copied to private Netlify Blobs storage when Google account sync is enabled.
 - A successful Google sign-in creates a remembered device session for 30 days. Reloading or closing tabs preserves the session and inventory in this browser. Signing out clears the device session while keeping the account’s saved items. Signing in again opens those items. Local storage is not a security boundary against someone with access to your browser or other code on the same web origin.
 - The login page is deployed from `netlify-login/` to the dedicated [Netlify site](https://remarkable-marzipan-88933f.netlify.app/). Its Identity settings allow Google using Netlify's default configuration. The main app stays on GitHub Pages.
 - Google sign-in is optional. If the provider is unavailable, close the sign-in window and continue using local profiles.
+
+## Device sync deployment
+The cloud service is built for the existing dedicated Netlify site. Deploy the repository using its `netlify.toml` with the login directory as the publish folder and the inventory function outside that folder. Netlify Identity must remain enabled. The inventory API derives each account's storage prefix from a server-verified Google identity. The app retains unsent changes on the device and syncs on save, focus, reconnection and periodic checks. Explicit sign-out revokes the device credential when online.
+
+Before publishing the matching GitHub Pages frontend, verify that the Netlify inventory function is deployed, that an unauthenticated request cannot retrieve inventory, and that a real Google sign-in issues a device credential. Run `npm test` for server-side checks. The feature has not yet been deployed on Netlify.
 
 ## What the detector can tell you
 
@@ -50,9 +55,9 @@ These are observations on two examples with a simulated camera feed and uploaded
 ## Data and privacy
 
 - The camera requests video only, with a preference for the rear camera. The camera stops on item review, page hiding or switching to Inventory or Profile. **Sample room** returns to the example.
-- The file picker reads your photo locally. There is no image upload endpoint or analytics script. The app fetches its static files from its own host. A web host still receives normal page and file requests.
+- The file picker reads your photo locally. The scanner processes the image locally. With account sync enabled, only saved item crops and details are uploaded. There is no analytics script. The app fetches its static files from its own host. A web host still receives normal page and file requests.
 - The selected crops, item details, profile names, colours and last selection are saved to [IndexedDB](https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API). Saved images are JPEGs up to 1,080 pixels on the longest edge. Review the crop for anything private before you save.
-- Records are specific to the browser profile and web origin. Anyone using that profile or code served from the same origin can potentially access them. GitHub Pages projects on the same username.github.io host share an origin. For sensitive inventories, use a separate trusted origin or a dedicated local port. There is no password, cloud backup or sync.
+- Records are specific to the browser profile and web origin. Anyone using that profile or code served from the same origin can potentially access them. GitHub Pages projects on the same username.github.io host share an origin. For sensitive inventories, use a separate trusted origin or a dedicated local port. Local profiles have no cloud backup. Google-account synchronization requires the private cloud service and an authenticated account.
 - Clearing website data, browser eviction, or leaving a private browsing session can erase records. Keep your original photos elsewhere.
 
 ## Run on macOS

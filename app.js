@@ -730,14 +730,15 @@ function loginStatus(text='') {
 }
 function renderAccount() {
   const active = inventoryDB.isLinked(state.profile.id);
+  $('cloudPanel').hidden=!active;
   $('account').hidden = !roomLogin.enabled;
   $('googleSignIn').hidden = active;
   $('googleSignIn').disabled = authPending;
   $('googleSignOut').hidden = !active;
   $('recoverLocal').hidden = !active;
   $('loginNote').textContent = active ?
-    'Your Google profile is remembered on this device for 30 days. Your saved items stay in this browser.' :
-    'Netlify Identity uses your Google name and email for sign-in. Your Google profile has its own inventory in this browser.';
+    'Your Google profile is remembered on this device for 30 days. Cloud sync keeps your other devices up to date when connected.' :
+    'Sign in to sync your inventory photos and item details with private Netlify storage across your devices.';
   for (const id of ['profilesHeading','profileList','newProfile','localNote']) $(id).hidden = active;
   $('editProfile').disabled = authPending;
   $('profileList').inert = authPending;
@@ -751,7 +752,7 @@ $('googleSignIn').onclick = async () => {
   renderAccount();
   loginStatus('Complete sign-in in the Google window.');
   try {
-    const user = await roomLogin.start();
+    const user = await roomLogin.start(true);
     if ($('profile').hidden || state.profile.id !== original.id) return;
     const profile = await inventoryDB.signIn(user);
     if ($('profile').hidden || state.profile.id !== original.id) {
@@ -764,18 +765,24 @@ $('googleSignIn').onclick = async () => {
     $('profileTab').replaceChildren(avatar(make('span','avatar'),profile),'Profile');
     loginStatus();
     notify('Signed in with Google');
+    syncInventory();
   } catch (error) {
     if (!inventoryDB.isLinked(state.profile?.id)) await inventoryDB.signOut().catch(()=>{});
     loginStatus(error instanceof DOMException ? 'Unable to open this profile. Check your browser storage.' : error.message);
   } finally {
     authPending=false;
     renderAccount();
+    syncInventory();
   }
 };
 async function endGoogleSession(text) {
   if (!inventoryDB.isLinked(state.profile?.id)) return;
   ++refreshId;
   clearTimeout(sessionRefreshTimer);
+  const signedOutProfile=state.profile.id;
+  // Revocation is attempted when online; sign-out still clears the local
+  // credential if the storage service is temporarily unavailable.
+  await cloudSync.revoke(signedOutProfile).catch(()=>{});
   try { await inventoryDB.signOut(); }
   catch { notify('Couldn’t complete sign-out. Reload and try again.');return; }
   ++refreshId;
@@ -816,14 +823,70 @@ $('recoverConfirm').onclick = async () => {
     const count = await inventoryDB.copyLocalItems($('recoverFrom').value,state.profile.id);
     $('recoveryDialog').close();
     await refresh();
+    syncInventory();
     notify(count ? 'Copied '+count+' saved item'+(count===1?'':'s') : 'No new items to copy');
   } catch { notify('Couldn’t copy saved items. Please try again.'); }
   finally { button.disabled=false; }
 };
 
-window.addEventListener('pagehide',()=>{
-  roomLogin.cancel();
-});
+window.addEventListener('pagehide',()=>{ roomLogin.cancel(); });
+
+let syncBusy=false;
+let syncAgain=false;
+async function syncInventory() {
+  const profileId=state.profile?.id;
+  if (!inventoryDB.isLinked(profileId) || authPending) return;
+  if (syncBusy) {syncAgain=true;return;}
+  syncBusy=true;
+  const status=$('cloudStatus'),button=$('cloudConnect');
+  status.textContent='Checking cloud sync…';
+  try {
+    const result=await cloudSync.run(profileId);
+    if (state.profile?.id!==profileId) return;
+    if (result==='synced') {
+      status.textContent='Inventory synced. Changes will appear on your other devices.';
+      button.textContent='Sync now';
+      button.dataset.connected='true';
+      await refresh();
+    } else {
+      status.textContent='Device sync is off.';
+      button.textContent='Enable device sync';
+      button.dataset.connected='false';
+    }
+  } catch (error) {
+    status.textContent=error.status===401 ? 'Sign in again to resume cloud sync.' : 'Sync paused. Saved changes are kept on this device.';
+    button.textContent=error.status===401 ? 'Reconnect Google account' : 'Retry sync';
+    button.dataset.connected=error.status===401 ? 'false' : 'true';
+  } finally {
+    syncBusy=false;
+    if (syncAgain) {syncAgain=false;setTimeout(syncInventory,0);}
+  }
+}
+$('cloudConnect').onclick=async()=>{
+  if (authPending || syncBusy || !inventoryDB.isLinked(state.profile?.id)) return;
+  if ($('cloudConnect').dataset.connected==='true') {syncInventory();return;}
+  const original=state.profile.id;
+  authPending=true;
+  $('cloudStatus').textContent='Complete Google sign-in to enable cloud sync.';
+  try {
+    const user=await roomLogin.start(true);
+    if (user.id!==original) throw Error('Choose the same Google account to enable sync.');
+    if (!user.cloud) throw Error('Cloud storage is unavailable. Please try again later.');
+    await inventoryDB.signIn(user);
+    await refresh();
+  } catch (error) {
+    $('cloudStatus').textContent=error.message;
+    authPending=false;
+    return;
+  }
+  authPending=false;
+  await syncInventory();
+};
+ready.then(()=>syncInventory());
+window.addEventListener('focus',()=>syncInventory());
+window.addEventListener('online',()=>syncInventory());
+document.addEventListener('visibilitychange',()=>{if (!document.hidden) syncInventory();});
+setInterval(()=>{if (!document.hidden) syncInventory();},45000);
 
 let profileDraft;
 function previewProfile() {
@@ -938,6 +1001,7 @@ $('itemForm').onsubmit = async e => {
     $('itemDialog').close();
     await refresh();
     notify(fromScan ? 'Saved to inventory' : 'Changes saved');
+    syncInventory();
   } catch (error) {
     $('itemError').textContent = error?.name === 'QuotaExceededError' ?
       'Storage is full. Free some space and try again.' : 'Couldn’t save on this device. Allow site storage and try again.';
@@ -958,6 +1022,7 @@ $('confirmDelete').onclick = async () => {
     $('itemDialog').close();
     await refresh();
     notify('Item deleted');
+    syncInventory();
   } catch {
     $('deleteError').hidden = false;
     $('deleteError').textContent = 'The item could not be deleted. Try again.';

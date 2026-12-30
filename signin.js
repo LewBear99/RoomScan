@@ -7,7 +7,7 @@ const roomLogin = (() => {
   const enabled = /^https:\/\/[a-z0-9-]+\.netlify\.app$/.test(origin)
     && location.origin === 'https://lewbear99.github.io';
   let cancel;
-  const start = () => new Promise((resolve,reject) => {
+  const start = (syncRequested=false) => new Promise((resolve,reject) => {
     if (!enabled || cancel) { reject(new Error('Sign-in is unavailable.'));return; }
     const request = Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
     const popup = window.open(origin+'/#request='+request,'_blank','popup,width=480,height=680');
@@ -25,7 +25,7 @@ const roomLogin = (() => {
       const data = event.data;
       if (event.origin!==origin || event.source!==popup || data?.request!==request) return;
       if (data.type==='roomscan:ready') {
-        popup.postMessage({type:'roomscan:start',request},origin);
+        popup.postMessage({type:'roomscan:start',request,sync:syncRequested},origin);
         return;
       }
       if (data.type!=='roomscan:identity') return;
@@ -36,7 +36,10 @@ const roomLogin = (() => {
         return;
       }
       const name = user.name.trim().replace(/[\u0000-\u001f\u007f]/g,'').slice(0,36) || 'Google profile';
-      finish({id:'google:'+user.id,name});
+      const sync=user.sync;
+      const cloud=sync && typeof sync.token==='string' && /^[a-f0-9]{64}$/.test(sync.token)
+        && Number.isFinite(sync.expires) && sync.expires>Date.now() ? sync : null;
+      finish({id:'google:'+user.id,name,cloud});
     };
     addEventListener('message',receive);
     const watch = setInterval(()=>{

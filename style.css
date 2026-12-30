@@ -355,3 +355,7 @@ dialog::backdrop{background:#080e217d;-webkit-backdrop-filter:blur(4px);backdrop
 @media (prefers-reduced-motion:reduce){.theme-toggle::before{transition:none}}
 html{min-height:100%;background-color:var(--paper);background-repeat:no-repeat;background-size:100% 100%}
 body{min-height:100vh;min-height:100dvh}
+
+#cloudPanel{margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--paper)}
+#cloudStatus{font-size:13px;font-weight:650;color:var(--ink)}
+#cloudPanel #cloudConnect{margin-top:10px}
