@@ -1,6 +1,6 @@
 # RoomScan
 
-[Open RoomScan](https://lewbear99.github.io/RoomScan/) on your phone or computer. Scan a room, tap an object and save a cropped photo with a name, category, brand and condition. Everything runs in your browser. Named profiles and their inventories are stored in the browser. Local profiles work without an account. Optional Google sign-in uses Netlify Identity.
+[Open RoomScan](https://lewbear99.github.io/RoomScan/) on your phone or computer. Scan a room, tap an object and save a cropped photo with a name, category, brand, condition and optional estimated value in CAD. Everything runs in your browser. Named profiles and their inventories are stored in the browser. Local profiles work without an account. Optional Google sign-in uses Netlify Identity.
 
 ## Try it
 

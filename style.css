@@ -314,3 +314,5 @@ dialog::backdrop{background:#1e190f70;-webkit-backdrop-filter:blur(4px);backdrop
 
 #recoverLocal{margin-bottom:8px}
 #recoveryDialog label{display:block;margin:18px 0 6px;font-size:14px;font-weight:600}
+
+.item-value{color:var(--ink);font-size:14px;font-weight:650;margin-top:5px}

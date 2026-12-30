@@ -646,12 +646,16 @@ async function refresh() {
 const ready = refresh();
 window.addEventListener('focus',() => { if (state.profile && !authPending) refresh(); });
 
+const valueFormatter = new Intl.NumberFormat('en-CA',{style:'currency',currency:'CAD'});
 function itemCard(item) {
   const card = make('button','inventory-card'),img = make('img'),desc = make('span','desc');
   img.loading = 'lazy';
   img.src = item.image;
   img.alt = '';
   desc.append(make('strong','',item.name),make('small','',[item.category,item.brand].filter(Boolean).join(' · ')));
+  if (Number.isSafeInteger(item.estimatedValueCents) && item.estimatedValueCents >= 0) {
+    desc.append(make('span','item-value',valueFormatter.format(item.estimatedValueCents/100)+' CAD'));
+  }
   card.append(img,desc);
   card.onclick = () => openItem(item,false);
   return card;
@@ -869,6 +873,8 @@ function openItem(item,fromScan) {
   $('itemName').setCustomValidity('');
   $('brand').value = item.brand || '';
   $('condition').value = item.condition || 'Unconfirmed';
+  $('itemValue').value = Number.isSafeInteger(item.estimatedValueCents) && item.estimatedValueCents >= 0
+    ? (item.estimatedValueCents/100).toFixed(2) : '';
   $('category').value = item.category;
   $('cropPreview').src = item.image;
   $('recrop').hidden = !fromScan;
@@ -901,6 +907,13 @@ $('itemForm').onsubmit = async e => {
   item.brand = $('brand').value.trim();
   item.category = $('category').value;
   item.condition = $('condition').value;
+  const valueField = $('itemValue');
+  if (!valueField.checkValidity()) {
+    valueField.reportValidity();
+    return;
+  }
+  if (valueField.value === '') delete item.estimatedValueCents;
+  else item.estimatedValueCents = Math.round(valueField.valueAsNumber*100);
   saving = $('saveItem').disabled = true;
   try {
     await ready;
