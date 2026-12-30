@@ -31,7 +31,7 @@ Open **Profile**, then **Sign in with Google**. Netlify Identity handles Google 
 ## Device sync deployment
 The cloud service is built for the existing dedicated Netlify site. Deploy the repository using its `netlify.toml` with the login directory as the publish folder and the inventory function outside that folder. Netlify Identity must remain enabled. The inventory API derives each account's storage prefix from a server-verified Google identity. The app retains unsent changes on the device and syncs on save, focus, reconnection and periodic checks. Explicit sign-out revokes the device credential when online.
 
-Before publishing the matching GitHub Pages frontend, verify that the Netlify inventory function is deployed, that an unauthenticated request cannot retrieve inventory, and that a real Google sign-in issues a device credential. Run `npm test` for server-side checks. The feature has not yet been deployed on Netlify.
+Before publishing the matching GitHub Pages frontend, verify that the Netlify inventory function is deployed, that an unauthenticated request cannot retrieve inventory, and that a real Google sign-in issues a device credential. Run `npm test` for server-side checks. The cloud storage service is deployed to the existing Netlify login site. A real Google-account sign-in and a second physical device are needed to verify the final end-to-end experience.
 
 ## What the detector can tell you
 
