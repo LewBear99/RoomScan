@@ -624,7 +624,17 @@ async function refresh() {
     await connection;
     const next = await inventoryDB.read(state.profile?.id);
     if (request !== refreshId || !inventoryDB.isCurrent(next.revision)) return;
+    if (state.profile && state.profile.id !== next.profile.id) {
+      for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
+      state.records=[];
+      $('inventoryGrid').replaceChildren();
+      $('recentItems').replaceChildren();
+      $('query').value = $('filter').value = '';
+      $('profileTab').replaceChildren(icon('user'),'Profile');
+      resetSample();
+    }
     Object.assign(state,next);
+    scheduleSessionRefresh(next.sessionExpiry);
     $('storageWarning').hidden = true;
   } catch (error) {
     $('storageWarning').textContent = error?.message?.startsWith('Close older') ? error.message :
@@ -643,8 +653,15 @@ async function refresh() {
   if (!$('profile').hidden) renderProfile();
   if (!$('scanner').hidden && (state.mode !== 'sample' || sample.naturalWidth)) renderItems();
 }
+let sessionRefreshTimer;
+function scheduleSessionRefresh(expiry) {
+  clearTimeout(sessionRefreshTimer);
+  if (expiry) sessionRefreshTimer=setTimeout(()=>refresh(),Math.min(2147483647,Math.max(0,expiry-Date.now()+10)));
+}
 const ready = refresh();
 window.addEventListener('focus',() => { if (state.profile && !authPending) refresh(); });
+window.addEventListener('storage',event=>{ if (event.key==='roomscan-session-changed' && !authPending) refresh(); });
+window.addEventListener('pageshow',event=>{ if (event.persisted && !authPending) refresh(); });
 
 const valueFormatter = new Intl.NumberFormat('en-CA',{style:'currency',currency:'CAD'});
 function itemCard(item) {
@@ -707,7 +724,6 @@ async function selectProfile(profile,save=false) {
 
 let previousLocal = null;
 let authPending = false;
-let signOutTimer;
 function loginStatus(text='') {
   $('signInStatus').textContent = text;
   $('signInStatus').hidden = !text;
@@ -720,7 +736,7 @@ function renderAccount() {
   $('googleSignOut').hidden = !active;
   $('recoverLocal').hidden = !active;
   $('loginNote').textContent = active ?
-    'Signed in with Google for this tab. Your inventory stays in this browser. Reloading or signing out ends this session.' :
+    'Your Google profile is remembered on this device for 30 days. Your saved items stay in this browser.' :
     'Netlify Identity uses your Google name and email for sign-in. Your Google profile has its own inventory in this browser.';
   for (const id of ['profilesHeading','profileList','newProfile','localNote']) $(id).hidden = active;
   $('editProfile').disabled = authPending;
@@ -739,18 +755,17 @@ $('googleSignIn').onclick = async () => {
     if ($('profile').hidden || state.profile.id !== original.id) return;
     const profile = await inventoryDB.signIn(user);
     if ($('profile').hidden || state.profile.id !== original.id) {
-      inventoryDB.signOut();
+      await inventoryDB.signOut();
       return;
     }
     previousLocal = original;
     await selectProfile(profile);
     if (state.profile.id !== user.id) throw new Error('Couldn’t open this profile.');
     $('profileTab').replaceChildren(avatar(make('span','avatar'),profile),'Profile');
-    signOutTimer = setTimeout(()=>endGoogleSession('Session ended. Sign in again to reopen your Google profile.'),3600000);
     loginStatus();
     notify('Signed in with Google');
   } catch (error) {
-    if (!inventoryDB.isLinked(state.profile?.id)) inventoryDB.signOut();
+    if (!inventoryDB.isLinked(state.profile?.id)) await inventoryDB.signOut().catch(()=>{});
     loginStatus(error instanceof DOMException ? 'Unable to open this profile. Check your browser storage.' : error.message);
   } finally {
     authPending=false;
@@ -759,8 +774,10 @@ $('googleSignIn').onclick = async () => {
 };
 async function endGoogleSession(text) {
   if (!inventoryDB.isLinked(state.profile?.id)) return;
-  clearTimeout(signOutTimer);
-  inventoryDB.signOut();
+  ++refreshId;
+  clearTimeout(sessionRefreshTimer);
+  try { await inventoryDB.signOut(); }
+  catch { notify('Couldn’t complete sign-out. Reload and try again.');return; }
   ++refreshId;
   // Clear both visible and off-screen contents before opening the local profile.
   for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
@@ -777,12 +794,10 @@ async function endGoogleSession(text) {
   $('profileName').value = '';
   $('itemError').hidden = true;
   state.records = [];
-  state.profile = previousLocal || inventoryDB.initial;
+  state.profile = previousLocal || null;
   previousLocal = null;
   resetSample();
   if (document.body.classList.contains('expanded')) expand(false);
-  if (!$('inventory').hidden) renderInventory();
-  renderProfile();
   loginStatus();
   await refresh();
   notify(text);
@@ -808,7 +823,6 @@ $('recoverConfirm').onclick = async () => {
 
 window.addEventListener('pagehide',()=>{
   roomLogin.cancel();
-  if (inventoryDB.isLinked(state.profile?.id)) endGoogleSession('Session ended');
 });
 
 let profileDraft;
@@ -850,6 +864,7 @@ $('profileScan').onclick = () => { location.hash = 'scanner'; };
 
 let draft = null, saving = false;
 function choose(key) {
+  if (!state.profile) { notify('Opening your inventory. Please try again in a moment.');return; }
   if (state.opening) { cancelSource();showMode(state.mode); }
   const item = state.items.find(i=>i.key===key);
   if (!item || $('itemDialog').open) return;

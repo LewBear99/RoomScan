@@ -4,10 +4,16 @@
 // Each tab keeps its chosen identity. New tabs start with the most recent choice.
 const inventoryDB = (() => {
   let db;
-  // Verified identity stays in memory for this tab only. Keep the Google
-  // namespace out of the local picker and the persisted startup preference.
+  // The device remembers the account verified by the sign-in popup.
+  // This is a local inventory session, not a reusable Google credential.
   let signedInId = null;
   let identityRevision = 0;
+  const sessionKey = 'device-session';
+  const sessionLifetime = 30 * 24 * 60 * 60 * 1000;
+  const validSession = session => session && isLinked(session.profileId) && session.expires > Date.now();
+  function publishSessionChange() {
+    try { localStorage.setItem('roomscan-session-changed',crypto.randomUUID()); } catch {}
+  }
   const isLinked = id => typeof id === 'string' && id.startsWith('google:');
   const allowed = id => !isLinked(id) || id === signedInId;
   const initial = {id:'personal',name:'Personal',tone:'orange',created:0};
@@ -61,15 +67,21 @@ const inventoryDB = (() => {
     return transact(['profiles','settings','items'],'readonly',tx => {
       const all = tx.objectStore('profiles').getAll();
       const selected = tx.objectStore('settings').get('active');
-      const revision = identityRevision;
-      let profile,records;
-      selected.onsuccess = () => {
-        profile = all.result.find(p => allowed(p.id) && p.id === (profileId || selected.result))
-          || all.result.find(p=>p.id ===initial.id) || initial;
+      const session = tx.objectStore('settings').get(sessionKey);
+      let profile,records,revision,sessionExpiry=null;
+      session.onsuccess = () => {
+        const saved = validSession(session.result) ? session.result : null;
+        const nextId = saved && all.result.some(p=>p.id===saved.profileId) ? saved.profileId : null;
+        if (nextId !== signedInId) { signedInId=nextId;identityRevision++; }
+        revision=identityRevision;
+        sessionExpiry=nextId ? saved.expires : null;
+        const localId=profileId && !isLinked(profileId) ? profileId : selected.result;
+        profile = all.result.find(p => p.id === (signedInId || localId) && allowed(p.id))
+          || all.result.find(p => p.id === initial.id) || initial;
         records = tx.objectStore('items').index('profile').getAll(profile.id);
       };
       return () => ({
-        revision,
+        revision,sessionExpiry,
         profiles:all.result.filter(p=>!isLinked(p.id)).sort((a,b)=>a.created-b.created),
         profile,records:records.result.sort((a,b)=>b.created-a.created)
       });
@@ -78,25 +90,41 @@ const inventoryDB = (() => {
 
   async function signIn(user) {
     if (!isLinked(user.id)) throw Error('Invalid identity');
-    const profile = await transact(['profiles'],'readwrite',tx => {
+    const profile = await transact(['profiles','settings'],'readwrite',tx => {
       const store = tx.objectStore('profiles');
       const entry = store.get(user.id);
       const first = {id:user.id,name:user.name,tone:'blue',created:Date.now()};
       entry.onsuccess = () => { if (!entry.result) store.add(first); };
+      tx.objectStore('settings').put({profileId:user.id,expires:Date.now()+sessionLifetime},sessionKey);
       return () => entry.result || first;
     });
     signedInId = profile.id;
     identityRevision++;
+    publishSessionChange();
     return profile;
   }
-  function signOut() { signedInId = null; identityRevision++; }
+  async function signOut() {
+    const owner = signedInId;
+    signedInId=null;
+    identityRevision++;
+    await transact(['settings'],'readwrite',tx => {
+      const store=tx.objectStore('settings');
+      const current=store.get(sessionKey);
+      current.onsuccess=()=>{
+        if (!current.result || current.result.profileId===owner) store.delete(sessionKey);
+      };
+    });
+    publishSessionChange();
+  }
   function isCurrent(revision) { return revision === identityRevision; }
 
   async function copyLocalItems(fromId, toId) {
     if (isLinked(fromId) || !isLinked(toId) || signedInId !== toId) throw Error('Invalid profile selection');
-    return transact(['items'], 'readwrite', tx => {
+    return transact(['items','settings'], 'readwrite', tx => {
       const store = tx.objectStore('items');
       const index = store.index('profile');
+      const session = tx.objectStore('settings').get(sessionKey);
+      session.onsuccess=()=>{ if (!validSession(session.result) || session.result.profileId!==toId) tx.abort(); };
       const source = index.getAll(fromId);
       const destination = index.getAll(toId);
       let copied = 0;
@@ -127,8 +155,12 @@ const inventoryDB = (() => {
 
   function update(item,profileId,remove=false) {
     if (!allowed(profileId)) throw Error('Please sign in again.');
-    return transact(['items'],'readwrite',tx => {
+    return transact(['items','settings'],'readwrite',tx => {
       const items = tx.objectStore('items');
+      if (isLinked(profileId)) {
+        const session=tx.objectStore('settings').get(sessionKey);
+        session.onsuccess=()=>{ if (!validSession(session.result) || session.result.profileId!==profileId) tx.abort(); };
+      }
       const existing = items.get(item.id);
       existing.onsuccess = () => {
         if (existing.result && existing.result.profileId !== profileId) { tx.abort();return; }
