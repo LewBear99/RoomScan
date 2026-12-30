@@ -635,7 +635,7 @@ async function refresh() {
   $('total').textContent = state.records.length;
   $('total').hidden = !state.records.length;
   $('profileTab').title = 'Profile · '+state.profile.name;
-  if (state.profiles.length>1) {
+  if (state.profiles.length>1 || inventoryDB.isLinked(state.profile.id)) {
     const mark = avatar(make('span','avatar'),state.profile);
     $('profileTab').replaceChildren(mark,'Profile');
   }
@@ -666,6 +666,7 @@ function avatar(el,profile) {
 function renderProfile() {
   if (!state.profile) return;
   const {profile,profiles,records} = state;
+  renderAccount();
   avatar($('profileAvatar'),profile);
   $('currentName').textContent = profile.name;
   $('profileStats').textContent = records.length + (records.length===1?' saved item':' saved items');
@@ -697,6 +698,91 @@ async function selectProfile(profile,save=false) {
   state.profile = profile;
   await refresh();
 }
+
+let previousLocal = null;
+let authPending = false;
+let signOutTimer;
+function loginStatus(text='') {
+  $('signInStatus').textContent = text;
+  $('signInStatus').hidden = !text;
+}
+function renderAccount() {
+  const active = inventoryDB.isLinked(state.profile.id);
+  $('account').hidden = !roomLogin.enabled;
+  $('googleSignIn').hidden = active;
+  $('googleSignIn').disabled = authPending;
+  $('googleSignOut').hidden = !active;
+  $('loginNote').textContent = active ?
+    'Signed in with Google for this tab. Your inventory stays in this browser. Reloading or signing out ends this session.' :
+    'Netlify Identity uses your Google name and email for sign-in. Your Google profile has its own inventory in this browser.';
+  for (const id of ['profilesHeading','profileList','newProfile','localNote']) $(id).hidden = active;
+  $('editProfile').disabled = authPending;
+  $('profileList').inert = authPending;
+  $('newProfile').disabled = authPending;
+}
+$('googleSignIn').onclick = async () => {
+  if (authPending || !state.profile || inventoryDB.isLinked(state.profile.id)) return;
+  authPending = true;
+  const original = state.profile;
+  renderAccount();
+  loginStatus('Complete sign-in in the Google window.');
+  try {
+    const user = await roomLogin.start();
+    if ($('profile').hidden || state.profile.id !== original.id) return;
+    const profile = await inventoryDB.signIn(user);
+    if ($('profile').hidden || state.profile.id !== original.id) {
+      inventoryDB.signOut();
+      return;
+    }
+    previousLocal = original;
+    await selectProfile(profile);
+    if (state.profile.id !== user.id) throw new Error('Couldn’t open this profile.');
+    $('profileTab').replaceChildren(avatar(make('span','avatar'),profile),'Profile');
+    signOutTimer = setTimeout(()=>endGoogleSession('Session ended. Sign in again to reopen your Google profile.'),3600000);
+    loginStatus();
+    notify('Signed in with Google');
+  } catch (error) {
+    if (!inventoryDB.isLinked(state.profile?.id)) inventoryDB.signOut();
+    loginStatus(error instanceof DOMException ? 'Unable to open this profile. Check your browser storage.' : error.message);
+  } finally {
+    authPending=false;
+    renderAccount();
+  }
+};
+async function endGoogleSession(text) {
+  if (!inventoryDB.isLinked(state.profile?.id)) return;
+  clearTimeout(signOutTimer);
+  inventoryDB.signOut();
+  // Clear both visible and off-screen contents before opening the local profile.
+  for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
+  draft = null;
+  $('itemForm').reset();
+  $('cropPreview').removeAttribute('src');
+  $('cropCanvas').width=1;
+  $('recentItems').replaceChildren();
+  $('inventoryGrid').replaceChildren();
+  $('profileTab').replaceChildren(icon('user'),'Profile');
+  $('total').hidden = true;
+  $('query').value = $('filter').value = '';
+  $('itemOwner').textContent = $('deleteNote').textContent = $('evidence').textContent = '';
+  $('profileName').value = '';
+  $('itemError').hidden = true;
+  state.records = [];
+  state.profile = previousLocal || inventoryDB.initial;
+  previousLocal = null;
+  resetSample();
+  if (document.body.classList.contains('expanded')) expand(false);
+  if (!$('inventory').hidden) renderInventory();
+  renderProfile();
+  loginStatus();
+  await refresh();
+  notify(text);
+}
+$('googleSignOut').onclick = () => endGoogleSession('Signed out of RoomScan');
+window.addEventListener('pagehide',()=>{
+  roomLogin.cancel();
+  if (inventoryDB.isLinked(state.profile?.id)) endGoogleSession('Session ended');
+});
 
 let profileDraft;
 function previewProfile() {
@@ -930,6 +1016,7 @@ $('toScanner').onclick = () => { location.hash = 'scanner'; };
 function navigate() {
   const inventory = location.hash === '#inventory';
   const profile = location.hash === '#profile';
+  if (!profile) roomLogin.cancel();
   document.title = 'RoomScan · '+(inventory?'Inventory':profile?'Profile':'Room scanner');
   for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
   if (inventory || profile) {

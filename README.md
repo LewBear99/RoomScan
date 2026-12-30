@@ -1,6 +1,6 @@
 # RoomScan
 
-[Open RoomScan](https://lewbear99.github.io/RoomScan/) on your phone or computer. Scan a room, tap an object and save a cropped photo with a name, category, brand and condition. Everything runs in your browser. Named profiles and their inventories are stored in the browser. No sign-in, paid API or backend is required.
+[Open RoomScan](https://lewbear99.github.io/RoomScan/) on your phone or computer. Scan a room, tap an object and save a cropped photo with a name, category, brand and condition. Everything runs in your browser. Named profiles and their inventories are stored in the browser. Local profiles work without an account. Optional Google sign-in uses Netlify Identity.
 
 ## Try it
 
@@ -17,7 +17,16 @@
 - **Personal** is the starting profile. If you used the original version, your items and cropped photos carry over automatically in the same browser. The upgrade runs as one IndexedDB transaction.
 - Use the pencil to change the display name or colour. Select **New profile** for a separate empty inventory. A checkmark identifies the current profile.
 - Selecting a different profile clears the unsaved scan. New tabs reopen your most recently selected profile. Tabs already in use keep their own selection.
-- Profiles organize items locally. Anyone with access to the same browser can switch between them. There is no sign-in or cross-device syncing.
+- Profiles organize items locally. Anyone with access to the same browser can switch between them. Optional Google sign-in opens an account-specific inventory in the current browser. There is no cross-device syncing.
+
+## Google sign-in
+
+Open **Profile**, then **Sign in with Google**. Netlify Identity handles Google authentication and verifies the returned account before RoomScan opens its local inventory. Existing local profiles remain available after signing out. Returning with the same Google account in the same browser opens its previous inventory.
+
+- Google and Netlify process account information, including name and email. RoomScan stores the account identifier and display name locally, along with saved inventory items. Images remain in browser storage.
+- Google sign-in applies to the current tab. Reloading or signing out ends the RoomScan session. Local storage is not a security boundary against someone with access to your browser or other code on the same web origin.
+- The login page is deployed from `netlify-login/` to the dedicated [Netlify site](https://remarkable-marzipan-88933f.netlify.app/). Its Identity settings allow Google using Netlify's default configuration. The main app stays on GitHub Pages.
+- Google sign-in is optional. If the provider is unavailable, close the sign-in window and continue using local profiles.
 
 ## What the detector can tell you
 

@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Sign in · RoomScan</title>
+  <link rel="stylesheet" href="login.css">
+  <script defer src="login.js"></script>
+</head>
+<body>
+  <main>
+    <span class="brand">RoomScan</span>
+    <h1>Google sign-in</h1>
+    <p id="status" role="status">Checking the sign-in request…</p>
+    <a id="return" href="https://lewbear99.github.io/RoomScan/#profile" hidden>Return to RoomScan</a>
+    <button id="close" hidden>Close window</button>
+    <small>Netlify Identity handles sign-in. Photos and inventory stay in your browser.</small>
+  </main>
+</body>
+</html>

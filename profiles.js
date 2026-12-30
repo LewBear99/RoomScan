@@ -4,6 +4,11 @@
 // Each tab keeps its chosen identity. New tabs start with the most recent choice.
 const inventoryDB = (() => {
   let db;
+  // Verified identity stays in memory for this tab only. Keep the Google
+  // namespace out of the local picker and the persisted startup preference.
+  let signedInId = null;
+  const isLinked = id => typeof id === 'string' && id.startsWith('google:');
+  const allowed = id => !isLinked(id) || id === signedInId;
   const initial = {id:'personal',name:'Personal',tone:'orange',created:0};
   const nameKey = name => name.normalize('NFKC').trim().toLowerCase();
 
@@ -57,17 +62,38 @@ const inventoryDB = (() => {
       const selected = tx.objectStore('settings').get('active');
       let profile,records;
       selected.onsuccess = () => {
-        profile = all.result.find(p => p.id === (profileId || selected.result)) || initial;
+        profile = all.result.find(p => allowed(p.id) && p.id === (profileId || selected.result))
+          || all.result.find(p=>p.id ===initial.id) || initial;
         records = tx.objectStore('items').index('profile').getAll(profile.id);
       };
       return () => ({
-        profiles:all.result.sort((a,b)=>a.created-b.created),
+        profiles:all.result.filter(p=>!isLinked(p.id)).sort((a,b)=>a.created-b.created),
         profile,records:records.result.sort((a,b)=>b.created-a.created)
       });
     });
   }
 
+  async function signIn(user) {
+    if (!isLinked(user.id)) throw Error('Invalid identity');
+    const profile = await transact(['profiles'],'readwrite',tx => {
+      const store = tx.objectStore('profiles');
+      const entry = store.get(user.id);
+      const first = {id:user.id,name:user.name,tone:'blue',created:Date.now()};
+      entry.onsuccess = () => { if (!entry.result) store.add(first); };
+      return () => entry.result || first;
+    });
+    signedInId = profile.id;
+    return profile;
+  }
+  function signOut() { signedInId = null; }
+
   function select(profile,save=false) {
+    if (!allowed(profile.id)) throw Error('Please sign in again.');
+    if (isLinked(profile.id)) {
+      return transact(['profiles'],'readwrite',tx=>{
+        if (save) tx.objectStore('profiles').put(profile);
+      });
+    }
     return transact(['profiles','settings'],'readwrite',tx=>{
       if (save) tx.objectStore('profiles').put({...profile,nameKey:nameKey(profile.name)});
       tx.objectStore('settings').put(profile.id,'active');
@@ -75,6 +101,7 @@ const inventoryDB = (() => {
   }
 
   function update(item,profileId,remove=false) {
+    if (!allowed(profileId)) throw Error('Please sign in again.');
     return transact(['items'],'readwrite',tx => {
       const items = tx.objectStore('items');
       const existing = items.get(item.id);
@@ -85,5 +112,5 @@ const inventoryDB = (() => {
       };
     });
   }
-  return {open,read,select,update,initial};
+  return {open,read,select,update,initial,signIn,signOut,isLinked};
 })();

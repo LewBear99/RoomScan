@@ -3,16 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="identity-origin" content="https://remarkable-marzipan-88933f.netlify.app">
   <meta name="theme-color" content="#faf9f6">
   <meta name="description" content="Scan household objects and save a personal photo inventory on your device. Try RoomScan with a sample room, your camera or a photo.">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; connect-src 'self'">
   <title>RoomScan · Room scanner</title>
   <link rel="icon" href="assets/mark.svg">
   <link rel="preload" href="assets/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="style.css?v=2">
-  <script src="profiles.js" defer></script>
+  <link rel="stylesheet" href="style.css?v=3">
+  <script src="signin.js" defer></script>
+  <script src="profiles.js?v=3" defer></script>
   <script src="detection.js" defer></script>
-  <script src="app.js?v=2" defer></script>
+  <script src="app.js?v=3" defer></script>
 </head>
 <body>
   <header class="top">
@@ -98,10 +100,24 @@
             <div class="desc"><strong id="currentName"></strong><small id="profileStats"></small></div>
             <button class="quiet circle" id="editProfile" aria-label="Edit profile" title="Edit profile"><i data-icon="edit"></i></button>
           </div>
-          <h2>Profiles on this device</h2>
+          <div id="account" hidden>
+            <button class="btn" id="googleSignIn" type="button">
+              <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+                <path fill="#4285F4" d="M17.64 9.205c0-.638-.057-1.252-.164-1.841H9v3.481h4.844a4.14 4.14 0 0 1-1.796 2.716v2.258h2.909c1.702-1.567 2.683-3.875 2.683-6.614Z"/>
+                <path fill="#34A853" d="M9 18c2.43 0 4.468-.806 5.957-2.181l-2.909-2.258c-.806.54-1.837.859-3.048.859-2.344 0-4.328-1.583-5.036-3.711H.957v2.332A9 9 0 0 0 9 18Z"/>
+                <path fill="#FBBC05" d="M3.964 10.71A5.41 5.41 0 0 1 3.682 9c0-.593.102-1.17.282-1.71V4.959H.957A9 9 0 0 0 0 9c0 1.452.348 2.827.957 4.041z"/>
+                <path fill="#EA4335" d="M9 3.58c1.321 0 2.508.453 3.441 1.345l2.581-2.581A8.65 8.65 0 0 0 9 0 9 9 0 0 0 .957 4.959L3.964 7.29C4.672 5.163 6.656 3.58 9 3.58Z"/>
+              </svg>
+              Sign in with Google
+            </button>
+            <button class="btn" id="googleSignOut" type="button" hidden>Sign out</button>
+            <p class="local-note" id="loginNote"></p>
+            <p id="signInStatus" role="status" hidden></p>
+          </div>
+          <h2 id="profilesHeading">Profiles on this device</h2>
           <div id="profileList" aria-label="Choose a profile"></div>
           <button class="btn" id="newProfile"><i data-icon="plus"></i>New profile</button>
-          <p class="local-note">Profiles keep inventories separate in this browser. Anyone using this browser can switch profiles.</p>
+          <p class="local-note" id="localNote">Anyone using this browser can switch between local profiles.</p>
         </div>
         <div class="recent">
           <h2>Recently saved</h2>
